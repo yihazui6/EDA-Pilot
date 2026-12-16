@@ -1,0 +1,51 @@
+{
+  "summary": [
+    "三个低有效按键依次为上一项、下一项、确认",
+    "阻容统一使用 0603，复位预留两个焊盘"
+  ],
+  "counts": {
+    "SW": 3,
+    "TP": 2
+  },
+  "packages": {
+    "R": "0603",
+    "C": "0603"
+  },
+  "parts": {
+    "SW1": "C231643",
+    "SW2": "C231643",
+    "SW3": "C231643",
+    "TP2": {
+      "bom": false,
+      "pcb": true
+    }
+  },
+  "pins": {
+    "SW1.1": "KEY_PREV",
+    "SW2.1": "KEY_NEXT",
+    "SW3.1": "KEY_OK",
+    "TP2.1": "EN",
+    "TP3.1": "GND",
+    "SW1.2": "GND",
+    "SW1.3": null,
+    "SW1.4": null,
+    "R43.1": "V3V3",
+    "R43.2": "KEY_PREV",
+    "C51.1": "KEY_PREV",
+    "C51.2": "GND",
+    "SW2.2": "GND",
+    "SW2.3": null,
+    "SW2.4": null,
+    "R44.1": "V3V3",
+    "R44.2": "KEY_NEXT",
+    "C52.1": "KEY_NEXT",
+    "C52.2": "GND",
+    "SW3.2": "GND",
+    "SW3.3": null,
+    "SW3.4": null,
+    "R45.1": "V3V3",
+    "R45.2": "KEY_OK",
+    "C53.1": "KEY_OK",
+    "C53.2": "GND"
+  }
+}

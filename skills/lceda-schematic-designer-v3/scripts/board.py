@@ -1,0 +1,237 @@
+"""One guarded entry point for library intake, offline design, native writing and review."""
+import sys,json,hashlib,argparse,os,subprocess
+from pathlib import Path
+from collections import defaultdict
+from itertools import combinations
+from copy import deepcopy
+import layout,geometry,routes,audit,native,preview,intake
+
+def read(f):
+    return intake.read(f)
+def save(f,obj):
+    Path(f).write_text(json.dumps(obj,ensure_ascii=False,indent=1,allow_nan=False)+'\n',encoding='utf8')
+def sha(f):return hashlib.sha256(Path(f).read_bytes()).hexdigest()
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+def candidates(data):
+    groups=[geometry.Groups(data,m).build() for m in data['modules']]
+    opts=layout.choices(data,groups)
+    # Compare actual placement options. A second frame arrangement keeps internal topology.
+    variants=[opts[0]]
+    if len(opts)>1:variants.extend(opts[1:4])
+    cost,paper,opts0=opts[0]
+    for i,j in combinations(opts0,2):
+        x,y,w,h,g=opts0[i];u,v,t,l,a=opts0[j]
+        if y!=v or u!=x+w+20:continue
+        other=dict(opts0)
+        other[i]=(x+t+20,y,w,h,g)
+        other[j]=(x,y,t,l,a)
+        variants.append((cost+4,paper,other))
+        if len(variants)>=6:break
+    seen=set()
+    for score,paper,arr in variants:
+        key=str(arr)
+        if key in seen:continue
+        seen.add(key)
+        plan=layout.instantiate(data,deepcopy(groups),(score,paper,arr))
+        routes.join(plan)
+        verdict=audit.audit(data,plan)
+        domains=set(data['power'])
+        spans=defaultdict(set)
+        for p in plan['parts']:
+            for x,y,n in p['pins'].values():
+                if n and n not in domains:spans[n].add(p['frame'])
+        frames={f['id']:(f['x']+f['w']/2,f['y']-f['h']/2) for f in plan['frames']}
+        span=sum(abs(frames[i][0]-frames[j][0])+abs(frames[i][1]-frames[j][1]) for q in spans.values() for i,j in combinations(q,2))
+        st=verdict['stats'];penalty=score+span*.004+st['labels']*2+st['length']*.001
+        yield (round(penalty,3),plan,verdict)
+
+import contract,reports
+
+LEGACY=('input.json','plan.json','check.json','candidates.json','preview.svg','preview.html')
+FILES=LEGACY+('circuit.json','requirements.json','baseline.json','review.json','review.md','review.html')
+
+def new_dir(out):
+    need(not out.exists() or (out.is_dir() and not any(out.iterdir())),'使用新目录以保留旧版')
+    out.mkdir(parents=True,exist_ok=True)
+
+def exclusive(f,obj):
+    f.parent.mkdir(parents=True,exist_ok=True)
+    with f.open('x',encoding='utf8',newline='\n') as fp:
+        json.dump(obj,fp,ensure_ascii=False,indent=2,allow_nan=False);fp.write('\n')
+
+def review_files(out,doc,data,requirements,lock):
+    new_dir(out)
+    report=contract.summarize(data,doc,requirements,lock)
+    for name,obj in [('input',data),('circuit',doc),('requirements',requirements),('baseline',lock),('review',report)]:
+        save(out/(name+'.json'),obj)
+    (out/'review.md').write_text(contract.markdown(report),encoding='utf8')
+    (out/'review.html').write_text(reports.page(report),encoding='utf8')
+    return report
+
+def summary(r,out):
+    return dict(ok=r['ok'],locked=r['locked'],eligible=r['eligible'],errors=r['errors'],
+                warnings=len(r['warnings']),checks=len(r['checks']),report=str(out/'review.md'))
+
+def compile_board(data,out,doc=None,requirements=None,lock=None):
+    need(not data.get('draft'),'草稿缺少真实库身份')
+    doc=doc if doc is not None else data
+    report=review_files(out,doc,data,requirements or {},lock)
+    if report['changes']:
+        raise ValueError('锁定内容发生变化，停止排版。见 '+str(out/'review.md'))
+    rows=list(candidates(data))
+    save(out/'candidates.json',[dict(score=score,layout=[[f['title'],f['x'],f['y'],f['w'],f['h']] for f in p['frames']],**v) for score,p,v in rows])
+    good=[i for i,t in enumerate(rows) if t[2]['ok']]
+    if not good:raise ValueError('无合格布局，保持选型与网络不变，查看 candidates.json '+str(rows[0][2]['errors'][:6]))
+    best=min(good,key=lambda i:rows[i][0])
+    score,plan,verdict=rows[best]
+    status='V3 · 离线审阅' if report['eligible'] else 'V3 · 仅供离线讨论，禁止写入'
+    plan['reviewTitle']=status+f" · {len(report['errors'])} 项阻断，{len(report['warnings'])} 项提示"
+    if not report['eligible']:plan['footer'][0]=plan['reviewTitle']
+    save(out/'plan.json',plan)
+    preview.render(plan,out)
+    (out/'review.html').write_text(reports.page(report,plan),encoding='utf8')
+    check=dict(candidate=best+1,compared=len(rows),layoutOK=verdict['ok'],**verdict)
+    check.update(ok=report['ok'],eligible=report['eligible'],locked=report['locked'],
+                 errors=verdict['errors']+[i['message'] for i in report['errors']],
+                 warnings=verdict['warnings']+[i['message'] for i in report['warnings']])
+    save(out/'check.json',check)
+    hashes={f:sha(out/f) for f in FILES}
+    save(out/'manifest.json',dict(version=3,files=hashes))
+    return dict(output=str(out),compared=len(rows),stats=verdict['stats'],review=sha(out/'manifest.json'),**summary(report,out))
+
+def load_checked(folder,approval=None,external=None,*,historical=False):
+    seal=folder/'manifest.json'
+    if approval is not None:need(len(approval)==64 and sha(seal)==approval,'确认版本与清单不匹配')
+    manifest=read(seal)
+    version=manifest.get('version')
+    need(version==3 or (version==2 and historical and approval is None),'旧版清单只支持 verify 回读分析，重新生成第三版预览')
+    for f in (FILES if version==3 else LEGACY):
+        need(sha(folder/f)==manifest['files'][f],f+' 已变化，重新排版并审阅')
+    data=read(folder/'input.json');plan=read(folder/'plan.json')
+    result=audit.audit(data,plan)
+    check=read(folder/'check.json')
+    need(result['ok'] and check.get('layoutOK',check['ok']),'几何或网络验证失败 '+str(result['errors'][:4]))
+    need(plan['name']==data['name'],'工程名变化')
+    if version==3:
+        doc=read(folder/'circuit.json');lock=read(folder/'baseline.json')
+        req=contract.requirements(read(folder/'requirements.json'))
+        need(not doc.get('requirements') or doc['requirements']==req,'项目内嵌需求冲突')
+        if doc!=data:need(intake.digest(doc)==data['sourceDigest'],'电路与排版输入不是同一版本')
+        report=contract.summarize(data,doc,req,lock)
+        need(intake.digest(report)==intake.digest(read(folder/'review.json')),'审核规则或检查结果已改变，请重新生成候选图')
+        need(check['ok']==report['ok'] and check['eligible']==report['eligible'],'审阅状态不一致')
+        if approval is not None:
+            need(report['eligible'] and not report['changes'],'未锁定电路或有阻断项。请查看 review.md')
+            need(external is not None and contract.validate_lock(read(external))==lock,'外部电路锁不匹配')
+    return plan
+
+def verify_file(plan,snap,out,source=None):
+    from verify import compare
+    result=compare(plan,snap)
+    if source:
+        import origin
+        tr=origin.trace(plan,snap,source)
+        result['origin']=tr
+        if not tr['ok']:
+            result['ok']=False
+            msg='原生缓存的真实库来源核验失败'
+            result['errors'].append(msg)
+            result.setdefault('categories',{}).setdefault('material',[]).append(msg)
+        else:
+            result['warnings']=[s for s in result['warnings'] if '短 ID' not in s]
+            result['limits']['cached']=[]
+            result['stats'].update(untracedCacheIDs=0,sourceMatches=tr['matched'])
+            result['scope']='已比较保存快照及对应工程页的库来源。未测量实际渲染字形，未进行样机试验。'
+    exclusive(out,result)
+    return dict(ok=result['ok'],stats=result['stats'],errors=result['errors'],warnings=result['warnings'],report=str(out))
+
+def parser():
+    ap=argparse.ArgumentParser(description='立创 EDA 专业版原理图设计 V3')
+    commands=ap.add_subparsers(dest='cmd',required=True)
+    p=commands.add_parser('demo',help='运行随附离线示例，不写工程')
+    p.add_argument('out',type=Path)
+    for cmd,description in [('select','冻结选型，支持只有器件和料号的清单'),
+                            ('freeze','冻结已确认的电路、需求、装配和逐脚连接'),
+                            ('diff','按原锁比较变更，输出变化明细及待确认的摘要'),
+                            ('review','仅做电路与约束审查'),('plan','审查电路并生成离线可视化方案')]:
+        p=commands.add_parser(cmd,help=description)
+        p.add_argument('circuit',type=Path)
+        if cmd!='diff':p.add_argument('out',type=Path,help=('新的基线文件' if cmd in ('select','freeze') else '新目录'))
+        p.add_argument('--cache',type=Path);p.add_argument('--session')
+        p.add_argument('--evidence',type=Path,action='append',help='用同一料号来源的 .esch2 复核库属性')
+        p.add_argument('--requirements',type=Path,help='需求和约束 JSON，已有锁时默认继承')
+        p.add_argument('--lock',type=Path,required=cmd=='diff',help='先前经用户确认的选型锁或电路锁')
+        if cmd in ('select','freeze'):
+            p.add_argument('--change',help='仅限用户批准具体差异后，传入 diff 返回的摘要')
+            p.add_argument('--reason',help='记录经确认的变更缘由')
+        if cmd=='diff':p.add_argument('--selection',action='store_true',help='仅比较两份选型清单')
+    p=commands.add_parser('check',help='复核清单、材料、需求、电路和几何')
+    p.add_argument('folder',type=Path)
+    p=commands.add_parser('write',help='仅按用户批准版本在独立空白会话中新建工程')
+    p.add_argument('folder',type=Path);p.add_argument('out',type=Path)
+    p.add_argument('--session',required=True);p.add_argument('--name',required=True)
+    p.add_argument('--lock',type=Path,required=True,help='与预览一致的外部电路锁文件')
+    p.add_argument('--approved',required=True,help='用户审阅的完整预览清单 SHA-256')
+    p=commands.add_parser('verify',help='复核原生保存快照，可读 V2 存档')
+    p.add_argument('folder',type=Path);p.add_argument('snapshot',type=Path);p.add_argument('out',type=Path)
+    p.add_argument('--source',type=Path,help='同一次保存的 .esch2 文件，核对官方库来源')
+    return ap
+
+def prepare_args(args):
+    doc=read(args.circuit)
+    lock=contract.validate_lock(read(args.lock)) if args.lock else None
+    req=contract.specification(doc,read(args.requirements) if args.requirements else None,lock)
+    selection=args.cmd=='select' or getattr(args,'selection',False)
+    protected=[args.circuit,args.lock,args.requirements,*list(args.evidence or []),getattr(args,'out',None)]
+    if args.cache:
+        need(all(args.cache.resolve()!=p.resolve() for p in protected if p),'缓存不能覆盖输入、锁、证据或输出')
+    if args.cmd in ('select','freeze'):
+        need(not args.out.exists(),'禁止覆盖已有基线')
+        contract.requirements(req,True)
+    if selection:
+        need(args.cache is not None,'选型锁需要 --cache，供后续按同一官方库确认逐脚表')
+        incoming=contract.pins_for_selection(doc,args.cache,args.session)
+    else:incoming=doc
+    kw={'evidence':args.evidence} if args.evidence else {}
+    data=intake.prepare(incoming,cache=args.cache,session=args.session,**kw)
+    if args.cmd in ('select','freeze','diff'):
+        payload=contract.capture(data,doc,req,'selection' if selection else 'circuit')
+        if args.cmd=='diff':
+            delta=contract.changes(lock,payload)
+            return dict(ok=not delta,changes=delta,change=contract.ticket(lock,payload) if delta else None)
+        result=contract.freeze(payload,lock,args.reason,args.change)
+        exclusive(args.out,result)
+        return dict(lock=str(args.out),digest=result['digest'],stage=payload['stage'],parts=len(payload['parts']),
+                    changes=result['changes'],notice='仅保存基准，须另行执行电路审查和排版确认')
+    if args.cmd=='review':
+        rep=review_files(args.out,doc,data,req,lock)
+        return summary(rep,args.out)
+    return compile_board(data,args.out,doc,req,lock)
+
+def main():
+    args=parser().parse_args()
+    if args.cmd=='demo':
+        base=Path(__file__).resolve().parent.parent/'assets'
+        doc=read(base/'example.json')
+        return compile_board(intake.prepare(doc,cache=base/'library.json'),args.out,doc,read(base/'requirements.json'))
+    if args.cmd in ('select','freeze','diff','review','plan'):return prepare_args(args)
+    plan=load_checked(args.folder,getattr(args,'approved',None),getattr(args,'lock',None),historical=args.cmd=='verify')
+    if args.cmd=='check':return dict(review=sha(args.folder/'manifest.json'),**read(args.folder/'check.json'))
+    if args.cmd=='write':
+        need(args.name==plan['name'] or args.name.startswith(plan['name']+'_'),'测试副本以核准名和下划线开头')
+        snap=native.run(plan,args.session,args.out,args.name)
+        target=read(args.out/'target.json')
+        paths=list((Path(target['base'])/target['title']/'sch').glob('*/*.esch2'))
+        return verify_file(plan,snap,args.out/'verification.json',paths[0] if len(paths)==1 else None)
+    need(not args.out.exists(),'核查结果不能覆盖已有文件')
+    return verify_file(plan,read(args.snapshot),args.out,args.source)
+
+if __name__=='__main__':
+    try:
+        verdict={'ok':True,**main()}
+        print(json.dumps(verdict,ensure_ascii=False))
+        if not verdict['ok']:sys.exit(1)
+    except Exception as err:
+        print(json.dumps(dict(ok=False,error=str(err)),ensure_ascii=False),file=sys.stderr)
+        sys.exit(1)

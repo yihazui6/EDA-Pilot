@@ -1,0 +1,150 @@
+{
+  "name": "按键与复位示例",
+  "power": [
+    "GND",
+    "V3V3"
+  ],
+  "components": {
+    "SW1": {
+      "lcsc": "C231643",
+      "value": "KAN0251",
+      "pins": {
+        "1": "KEY_PREV",
+        "2": "GND",
+        "3": null,
+        "4": null
+      },
+      "block": "低有效按键"
+    },
+    "R43": {
+      "lcsc": "C25804",
+      "value": "10k",
+      "pins": {
+        "1": "V3V3",
+        "2": "KEY_PREV"
+      },
+      "block": "低有效按键"
+    },
+    "C51": {
+      "lcsc": "C30926",
+      "value": "100nF",
+      "pins": {
+        "1": "KEY_PREV",
+        "2": "GND"
+      },
+      "block": "低有效按键"
+    },
+    "SW2": {
+      "lcsc": "C231643",
+      "value": "KAN0251",
+      "pins": {
+        "1": "KEY_NEXT",
+        "2": "GND",
+        "3": null,
+        "4": null
+      },
+      "block": "低有效按键"
+    },
+    "R44": {
+      "lcsc": "C25804",
+      "value": "10k",
+      "pins": {
+        "1": "V3V3",
+        "2": "KEY_NEXT"
+      },
+      "block": "低有效按键"
+    },
+    "C52": {
+      "lcsc": "C30926",
+      "value": "100nF",
+      "pins": {
+        "1": "KEY_NEXT",
+        "2": "GND"
+      },
+      "block": "低有效按键"
+    },
+    "SW3": {
+      "lcsc": "C231643",
+      "value": "KAN0251",
+      "pins": {
+        "1": "KEY_OK",
+        "2": "GND",
+        "3": null,
+        "4": null
+      },
+      "block": "低有效按键"
+    },
+    "R45": {
+      "lcsc": "C25804",
+      "value": "10k",
+      "pins": {
+        "1": "V3V3",
+        "2": "KEY_OK"
+      },
+      "block": "低有效按键"
+    },
+    "C53": {
+      "lcsc": "C30926",
+      "value": "100nF",
+      "pins": {
+        "1": "KEY_OK",
+        "2": "GND"
+      },
+      "block": "低有效按键"
+    },
+    "C1": {
+      "lcsc": "C86295",
+      "value": "22µF 10V",
+      "pins": {
+        "1": "V3V3",
+        "2": "GND"
+      },
+      "block": "滤波与复位"
+    },
+    "C3": {
+      "lcsc": "C30926",
+      "value": "100nF",
+      "pins": {
+        "1": "V3V3",
+        "2": "GND"
+      },
+      "block": "滤波与复位"
+    },
+    "R1": {
+      "lcsc": "C25804",
+      "value": "10k",
+      "pins": {
+        "1": "V3V3",
+        "2": "EN"
+      },
+      "block": "滤波与复位"
+    },
+    "C13": {
+      "lcsc": "C15849",
+      "value": "1µF",
+      "pins": {
+        "1": "EN",
+        "2": "GND"
+      },
+      "block": "滤波与复位"
+    },
+    "TP2": {
+      "lcsc": "C2906768",
+      "value": "EN",
+      "pins": {
+        "1": "EN"
+      },
+      "block": "滤波与复位",
+      "fit": "仅焊盘"
+    },
+    "TP3": {
+      "lcsc": "C2906768",
+      "value": "GND",
+      "pins": {
+        "1": "GND"
+      },
+      "block": "滤波与复位",
+      "fit": "仅焊盘"
+    }
+  }
+}

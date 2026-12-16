@@ -1,0 +1,398 @@
+{
+  "format": "lceda-v2/library/1",
+  "sha256": "8e2b52112d8f52c5fa6a052b1e67bf8063920c0206b5949444d1194a7db95d6e",
+  "rows": {
+    "C15849": {
+      "lcsc": "C15849",
+      "library": "0819f05c4eef4c71ace90d822a990e87",
+      "device": "f4744ff7405a46a48e360c2c6fadeca3",
+      "symbol": "e92a0c4e0c82442c95b9f681928ac7a5",
+      "footprint": "76d6c29a47804db487f8a92b2621751b",
+      "model": "CL10A105KB8NNNC",
+      "geom": {
+        "uuid": "e92a0c4e0c82442c95b9f681928ac7a5",
+        "bodyBBox": {
+          "minX": -10.5,
+          "minY": -8.5,
+          "maxX": 10.5,
+          "maxY": 8.5
+        },
+        "fullBBox": {
+          "minX": -20,
+          "minY": -8.5,
+          "maxX": 20,
+          "maxY": 8.5
+        },
+        "pins": [
+          {
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 20,
+            "y": 0,
+            "side": "right",
+            "rotation": 0,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e4"
+          },
+          {
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -20,
+            "y": 0,
+            "side": "left",
+            "rotation": 180,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e10"
+          }
+        ]
+      },
+      "package": "0603",
+      "padNumbers": [
+        "2",
+        "1"
+      ],
+      "libraryName": "CL10A105KB8NNNC",
+      "metadataSource": "archive",
+      "ratings": {
+        "Tolerance": "±10%",
+        "Voltage Rating": "50V",
+        "Temperature Coefficient": "X5R"
+      },
+      "manufacturerPart": "CL10A105KB8NNNC",
+      "manufacturer": "SAMSUNG(三星)",
+      "libraryPartName": "1uF ±10% 50V",
+      "libraryValue": "1uF",
+      "lifecycle": "unreported"
+    },
+    "C231643": {
+      "lcsc": "C231643",
+      "library": "0819f05c4eef4c71ace90d822a990e87",
+      "device": "7b7ea951af1749deaf100dff57ac151b",
+      "symbol": "eac0756993d84f34942246fbce80b969",
+      "footprint": "2b6681c2ef834f08b65198f5627eecf7",
+      "model": "KAN0251-0351B1/401",
+      "geom": {
+        "uuid": "eac0756993d84f34942246fbce80b969",
+        "bodyBBox": {
+          "minX": -10.5,
+          "minY": -16.5,
+          "maxX": 10.5,
+          "maxY": -8.75
+        },
+        "fullBBox": {
+          "minX": -20,
+          "minY": -16.5,
+          "maxX": 20,
+          "maxY": 10
+        },
+        "pins": [
+          {
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 20,
+            "y": 10,
+            "side": "right",
+            "rotation": 0,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e4"
+          },
+          {
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -20,
+            "y": 10,
+            "side": "left",
+            "rotation": 180,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e8"
+          },
+          {
+            "pinNumber": "3",
+            "pinName": "3",
+            "x": -20,
+            "y": -10,
+            "side": "left",
+            "rotation": 180,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e16"
+          },
+          {
+            "pinNumber": "4",
+            "pinName": "4",
+            "x": 20,
+            "y": -10,
+            "side": "right",
+            "rotation": 0,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e20"
+          }
+        ]
+      },
+      "package": "SMD,4x2mm",
+      "padNumbers": [
+        "2",
+        "1",
+        "3",
+        "4"
+      ],
+      "libraryName": "KAN0251-0351B1/401",
+      "metadataSource": "archive",
+      "ratings": {
+        "Voltage Rating": "12V",
+        "Operating Temperature": "-30℃~+70℃"
+      },
+      "manufacturerPart": "KAN0251-0351B1/401",
+      "manufacturer": "GANGYUAN(港源)",
+      "libraryPartName": "4*2*3.5mm 卧贴 轻触开关",
+      "libraryValue": "",
+      "lifecycle": "unreported"
+    },
+    "C25804": {
+      "lcsc": "C25804",
+      "library": "0819f05c4eef4c71ace90d822a990e87",
+      "device": "b948db94476e4027ac8953235755ec96",
+      "symbol": "e23085a8f904493eb2ce369cbc1b267c",
+      "footprint": "50b4943912284dab97752312e589e9e2",
+      "model": "0603WAF1002T5E",
+      "geom": {
+        "uuid": "e23085a8f904493eb2ce369cbc1b267c",
+        "bodyBBox": {
+          "minX": -10,
+          "minY": -4,
+          "maxX": 10,
+          "maxY": 4
+        },
+        "fullBBox": {
+          "minX": -20,
+          "minY": -4,
+          "maxX": 20,
+          "maxY": 4
+        },
+        "pins": [
+          {
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 20,
+            "y": 0,
+            "side": "right",
+            "rotation": 0,
+            "length": 10,
+            "direction": "IN",
+            "pinId": "e3"
+          },
+          {
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -20,
+            "y": 0,
+            "side": "left",
+            "rotation": 180,
+            "length": 10,
+            "direction": "IN",
+            "pinId": "e7"
+          }
+        ]
+      },
+      "package": "0603",
+      "padNumbers": [
+        "2",
+        "1"
+      ],
+      "libraryName": "0603WAF1002T5E",
+      "metadataSource": "archive",
+      "ratings": {
+        "Tolerance": "±1%",
+        "Power(Watts)": "100mW",
+        "Temperature Coefficient": "±100ppm/℃",
+        "Operating Temperature": "-55℃~+155℃"
+      },
+      "manufacturerPart": "0603WAF1002T5E",
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "libraryPartName": "厚膜电阻 10kΩ ±1% 100mW",
+      "libraryValue": "10kΩ",
+      "lifecycle": "unreported"
+    },
+    "C2906768": {
+      "lcsc": "C2906768",
+      "library": "0819f05c4eef4c71ace90d822a990e87",
+      "device": "b6abc19c672e43b181f47ded730f7e38",
+      "symbol": "352dcb9e9c8d45a78e586263d13eb085",
+      "footprint": "41b2dcc818dc41b883d87fb553337825",
+      "model": "5015",
+      "geom": {
+        "uuid": "352dcb9e9c8d45a78e586263d13eb085",
+        "bodyBBox": {
+          "minX": 0,
+          "minY": -10,
+          "maxX": 20,
+          "maxY": 10
+        },
+        "fullBBox": {
+          "minX": -10,
+          "minY": -10,
+          "maxX": 20,
+          "maxY": 10
+        },
+        "pins": [
+          {
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -10,
+            "y": 0,
+            "side": "left",
+            "rotation": 180,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e3"
+          }
+        ]
+      },
+      "package": "-",
+      "padNumbers": [
+        "1"
+      ],
+      "libraryName": "5015_C2906768",
+      "metadataSource": "archive",
+      "ratings": {},
+      "manufacturerPart": "5015",
+      "manufacturer": "Keystone",
+      "libraryPartName": "5015",
+      "libraryValue": "",
+      "lifecycle": "unreported"
+    },
+    "C30926": {
+      "lcsc": "C30926",
+      "library": "0819f05c4eef4c71ace90d822a990e87",
+      "device": "30088973f52840d2bd6bf53f8709bf10",
+      "symbol": "8a5657232631429f9c9009c4f705fd20",
+      "footprint": "76d6c29a47804db487f8a92b2621751b",
+      "model": "0603B104K500NT",
+      "geom": {
+        "uuid": "8a5657232631429f9c9009c4f705fd20",
+        "bodyBBox": {
+          "minX": -5.5,
+          "minY": -8.5,
+          "maxX": 5.5,
+          "maxY": 8.5
+        },
+        "fullBBox": {
+          "minX": -15,
+          "minY": -8.5,
+          "maxX": 15,
+          "maxY": 8.5
+        },
+        "pins": [
+          {
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -15,
+            "y": 0,
+            "side": "left",
+            "rotation": 180,
+            "length": 10,
+            "direction": "IN",
+            "pinId": "e5"
+          },
+          {
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 15,
+            "y": 0,
+            "side": "right",
+            "rotation": 0,
+            "length": 10,
+            "direction": "IN",
+            "pinId": "e9"
+          }
+        ]
+      },
+      "package": "0603",
+      "padNumbers": [
+        "2",
+        "1"
+      ],
+      "libraryName": "0603B104K500NT",
+      "metadataSource": "archive",
+      "ratings": {
+        "Tolerance": "±10%",
+        "Voltage Rating": "50V",
+        "Temperature Coefficient": "X7R"
+      },
+      "manufacturerPart": "0603B104K500NT",
+      "manufacturer": "FH(风华)",
+      "libraryPartName": "100nF ±10% 50V",
+      "libraryValue": "100nF",
+      "lifecycle": "unreported"
+    },
+    "C86295": {
+      "lcsc": "C86295",
+      "library": "0819f05c4eef4c71ace90d822a990e87",
+      "device": "026fd8d6ffdc43e68d55c76f55916eaf",
+      "symbol": "651586877e3e43078a462e651e99b45b",
+      "footprint": "76d6c29a47804db487f8a92b2621751b",
+      "model": "CL10A226MP8NUNE",
+      "geom": {
+        "uuid": "651586877e3e43078a462e651e99b45b",
+        "bodyBBox": {
+          "minX": -10.5,
+          "minY": -8.5,
+          "maxX": 10.5,
+          "maxY": 8.5
+        },
+        "fullBBox": {
+          "minX": -20,
+          "minY": -8.5,
+          "maxX": 20,
+          "maxY": 8.5
+        },
+        "pins": [
+          {
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -20,
+            "y": 0,
+            "side": "left",
+            "rotation": 180,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e4"
+          },
+          {
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 20,
+            "y": 0,
+            "side": "right",
+            "rotation": 0,
+            "length": 10,
+            "direction": "Undefined",
+            "pinId": "e10"
+          }
+        ]
+      },
+      "package": "0603",
+      "padNumbers": [
+        "2",
+        "1"
+      ],
+      "libraryName": "CL10A226MP8NUNE",
+      "metadataSource": "archive",
+      "ratings": {
+        "Tolerance": "±20%",
+        "Voltage Rating": "10V",
+        "Temperature Coefficient": "X5R"
+      },
+      "manufacturerPart": "CL10A226MP8NUNE",
+      "manufacturer": "SAMSUNG(三星)",
+      "libraryPartName": "22uF ±20% 10V",
+      "libraryValue": "22uF",
+      "lifecycle": "unreported"
+    }
+  }
+}
