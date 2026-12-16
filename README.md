@@ -4,6 +4,8 @@
 
 **#嘉立创EDA AI生态热身赛** · AI Agent 赛道拟参赛项目 · [赛事规则](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)
 
+[目标验收表](docs/acceptance.md) · [维护流程](CONTRIBUTING.md) · [AI 开发约定](AGENTS.md) · [自动测试](https://github.com/yihazui6/EDA-Pilot/actions)
+
 ## 第一次运行
 
 安装 Git 和 Python 3.10+，无需第三方 Python 包。以下为 PowerShell 命令。
