@@ -22,6 +22,12 @@ Invoke-Item "$job/review.html"
 
 预期为 15 个器件、34 个引脚、6 个网络，未锁定提示属于预期，禁止据此写入。示例离线运行，无需模型、账号或 EDA。每次使用新目录。
 
+## 本地设计复盘
+
+按[本地复盘手册](skills/lceda-schematic-designer-v3/references/memory.md)比较同一工程两次原生快照。V3 写入并复核后留存本机基线，手改后可说“复盘这版，先独立检查，暂不批准”。已批准的料号提醒在带锁审阅和排版时返回，不改变原始锁或验收。PCB 仅支持外部 geom.json 对比。无后台监听、云端同步或模型微调。
+
+离线专项测试运行 `python -B -X utf8 tests/memory.py`。本地数据库默认在用户目录下的 .eda-pilot/memory，测试或隔离保密项目可将 EDA_PILOT_MEMORY 指向独立私有目录。
+
 ## 可运行测试
 
 在仓库根目录执行 `python -B -X utf8 tests/cases.py`，预期三项均为 ok，最终显示 OK。也可以逐条运行。每次在独立临时目录中用同一按键电路测试三种行为，结束后自动清理。
