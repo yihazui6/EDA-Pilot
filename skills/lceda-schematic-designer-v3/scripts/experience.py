@@ -49,7 +49,10 @@ def schematic(data):
     for ref, part in parts.items():
         info, entry = part['info'], listing[ref]
         props = entry['props']
-        code = props.get('Supplier Part') or info.get('SupplierId')
+        listed, native_code = props.get('Supplier Part'), info.get('SupplierId')
+        require(not listed or not native_code or listed == native_code,
+                f'{ref} 网表料号 {listed} 与原生料号 {native_code} 不一致')
+        code = listed or native_code
         if code:
             codes.append(code)
         facts['位置/'+ref] = [info['X'], info['Y'], info['Rotation'], info.get('Mirror')]
@@ -63,6 +66,10 @@ def schematic(data):
             require(isinstance(nc, bool) and isinstance(name, str), '未知连接状态')
             key = ref+'.'+pin
             facts['连接/'+key] = [name, nc]
+            # Keep resolved pins compatible with existing two-field snapshots.
+            if row.get('netUnresolved'):
+                facts['连接/'+key].append({'netUnresolved': True})
+                issues.append(key+' 网络未解析')
             if nc and name:
                 issues.append(key+' 同时有网络和 NC 标记，核查原生网表')
             elif not nc and not name:
@@ -75,8 +82,9 @@ def schematic(data):
         issues.append('缺少有效 DRC 结果')
     for key, fields in [('wires', ('Net','Line')), ('texts', ('Content','X','Y','Rotation','FontSize')),
                         ('rectangles', ('TopLeftX','TopLeftY','Width','Height'))]:
-        for row in data.get(key, []):
-            facts[key+'/'+row['PrimitiveId']] = [row.get(k) for k in fields]
+        primitives = unique(data.get(key, []), lambda row: row.get('PrimitiveId'))
+        for primitive_id, row in primitives.items():
+            facts[key+'/'+primitive_id] = [row.get(k) for k in fields]
     return dict(kind='sch', identity=identity, facts=facts, issues=sorted(issues), codes=sorted(set(codes)))
 
 

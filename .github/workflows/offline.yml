@@ -17,3 +17,4 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -B -X utf8 tests/cases.py
+      - run: python -B -X utf8 tests/memory.py
