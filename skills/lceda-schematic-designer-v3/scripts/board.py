@@ -67,11 +67,21 @@ def review_files(out,doc,data,requirements,lock):
         save(out/(name+'.json'),obj)
     (out/'review.md').write_text(contract.markdown(report),encoding='utf8')
     (out/'review.html').write_text(reports.page(report),encoding='utf8')
+    if lock:
+        try:
+            import experience
+            codes=[p.get('lcsc') or p.get('code') for p in doc.get('components',doc.get('parts',{})).values()]
+            with experience.database() as db:
+                report['localReminders']=experience.recall(db,'sch',codes)
+        except Exception as error:
+            report['localMemoryError']=str(error)
+        save(out/'local-reminders.json', {k:v for k,v in report.items() if k.startswith('local')})
     return report
 
 def summary(r,out):
     return dict(ok=r['ok'],locked=r['locked'],eligible=r['eligible'],errors=r['errors'],
-                warnings=len(r['warnings']),checks=len(r['checks']),report=str(out/'review.md'))
+                warnings=len(r['warnings']),checks=len(r['checks']),report=str(out/'review.md'),
+                **{k:v for k,v in r.items() if k.startswith('local')})
 
 def compile_board(data,out,doc=None,requirements=None,lock=None):
     need(not data.get('draft'),'草稿缺少真实库身份')
@@ -223,7 +233,15 @@ def main():
         snap=native.run(plan,args.session,args.out,args.name)
         target=read(args.out/'target.json')
         paths=list((Path(target['base'])/target['title']/'sch').glob('*/*.esch2'))
-        return verify_file(plan,snap,args.out/'verification.json',paths[0] if len(paths)==1 else None)
+        result=verify_file(plan,snap,args.out/'verification.json',paths[0] if len(paths)==1 else None)
+        try:
+            import experience
+            with experience.database() as db:
+                record=experience.capture(db,experience.normalize(snap))
+            result['localCase']=record['case']
+        except Exception as error:
+            result['localMemoryError']=str(error)
+        return result
     need(not args.out.exists(),'核查结果不能覆盖已有文件')
     return verify_file(plan,read(args.snapshot),args.out,args.source)
 
