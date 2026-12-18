@@ -121,7 +121,10 @@ def load_checked(folder,approval=None,external=None,*,historical=False):
     data=read(folder/'input.json');plan=read(folder/'plan.json')
     result=audit.audit(data,plan)
     check=read(folder/'check.json')
-    need(result['ok'] and check.get('layoutOK',check['ok']),'几何或网络验证失败 '+str(result['errors'][:4]))
+    # Historical read-only comparisons still report each wrong marker in verify.
+    errors=[e for e in result['errors'] if not (historical and approval is None
+            and e.startswith('网络标注类型错误 '))]
+    need(not errors and check.get('layoutOK',check['ok']),'几何或网络验证失败 '+str(errors[:4]))
     need(plan['name']==data['name'],'工程名变化')
     if version==3:
         doc=read(folder/'circuit.json');lock=read(folder/'baseline.json')

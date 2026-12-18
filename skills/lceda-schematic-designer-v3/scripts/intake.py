@@ -300,8 +300,16 @@ def prepare(source,cache=None,session=None,refresh=False,evidence=None):
         need({k:sorted(v) for k,v in nets.items()}=={k:sorted(v) for k,v in data['nets'].items()},'网络索引与逐脚表不一致')
     if 'noConnect' in data:need(sorted(nc)==sorted(data['noConnect']),'NC 索引与逐脚表不一致')
     power=data.get('power')
-    if power is None: power=[k for k in nets if k in ('GND','VCC','3V3','V3V3','5V','VBUS','VSYS')]
+    grounds={k for k in nets if k.upper() in ('GND','AGND','DGND','PGND','SGND','GNDA','GNDD')}
+    ground=data.get('ground',sorted(grounds))
+    need(type(ground)==list and all(isinstance(k,str) for k in ground) and
+         len(ground)==len(set(ground)) and grounds<=set(ground)<=set(nets),'ground 必须完整列出地网络')
+    required=set(ground)|{k for k in nets if k.upper() in
+        ('VCC','VDD','VDDA','VDDIO','VDD_SPI','VBUS','VSYS','VBAT','BAT+','USB_5V')
+        or re.fullmatch(r'[+-]?V?\d+V\d*',k.upper())}
+    if power is None:power=sorted(required)
     need(type(power)==list and len(power)==len(set(power)) and set(power)<=set(nets),'power 必须是已有网名组成的无重复数组')
+    need(required<=set(power),'power 缺少电源或地网络 '+str(sorted(required-set(power))))
     rows=fetch(requests,cache,session,refresh)
     raw_digest=digest(rows)
     hashes=[]
@@ -331,7 +339,7 @@ def prepare(source,cache=None,session=None,refresh=False,evidence=None):
                          f'{ref} {attr} 与声明不符或无可核对属性，请刷新库或提供对应 .esch2 存档')
         if not pcb:final[ref]['nonPcbReason']=field(p.get('nonPcbReason'),f'{ref} 需填写不转 PCB 的理由')
         if 'caption' in p:final[ref]['caption']=field(p['caption'],f'{ref} 图面备注')
-    return dict(name=name,power=power,modules=modules,components=final,
+    return dict(name=name,power=power,ground=ground,modules=modules,components=final,
                 sourceDigest=digest(data),libraryDigest=raw_digest,identityDigest=digest(rows),
                 evidenceSHA256=hashes,identityReport=_identity_report(final,parts))
 

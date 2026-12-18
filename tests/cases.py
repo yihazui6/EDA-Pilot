@@ -34,6 +34,46 @@ class Cases(unittest.TestCase):
         for name in ("review.html", "preview.html"):
             self.assertGreater((out / name).stat().st_size, 0)
 
+    def test_markers(self):
+        sys.path.insert(0, str(SKILL / "scripts"))
+        self.addCleanup(sys.path.pop, 0)
+        import audit, geometry, verify
+        from types import SimpleNamespace
+        tile = geometry.Tile(SimpleNamespace(power={"AGND", "3V3"}, gnd={"AGND"}), "core")
+        for net, y in [("AGND", 10), ("3V3", 0), ("IO", -10)]:
+            tile.end(net, (15,y), [[0,y,15,y]], "right")
+        tile.finish()
+        ground, supply, signal = tile.wires
+        self.assertEqual([ground["flag"][2], supply["flag"][2]], ["ground", "power"])
+        self.assertTrue(signal["text"])
+        self.assertFalse(geometry.hit(geometry.mark_box(ground), geometry.mark_box(supply)))
+        out = self.job / "markers"
+        result = self.cli("demo", out)
+        self.assertEqual(result["stats"]["powerLabels"], 0)
+        data, plan = [json.loads((out / f).read_text(encoding="utf8")) for f in ("input.json", "plan.json")]
+        w = next(w for w in plan["wires"] if w["flag"])
+        x, y, kind = w["flag"]
+        w.update(flag=None, text=[x,y,5,9])
+        self.assertFalse(audit.audit(data, plan)["ok"])
+
+        # A plan and a native snapshot agreeing on the same wrong type must fail.
+        errors = []
+        def check(ok, message, *args):
+            if not ok: errors.append(message)
+        row = dict(Key="NET", Value="IO", ValueVisible=True, X=1, Y=2, AlignMode=5, FontSize=9)
+        snap = dict(wires=[dict(Net="IO", Line=[0,0,10,0], attrs=[row])], symbols=[])
+        plan = dict(power=[], wires=[dict(n="IO", path=[[0,0,10,0]], text=[1,2,5,9])])
+        verify._check_wires(plan, snap, check, {})
+        self.assertFalse(errors)
+        plan["power"] = ["IO"]
+        verify._check_wires(plan, snap, check, {})
+        self.assertTrue(any("标注与网络类别不符" in e for e in errors))
+        errors.clear()
+        plan["power"] = []
+        snap["symbols"].append(dict(X=15,Y=10))
+        verify._check_wires(plan, snap, check, {})
+        self.assertTrue(any("多余电源标记" in e for e in errors))
+
     def test_lock(self):
         selection, lock, plan = [self.job / x for x in ("selection.json", "lock.json", "plan")]
         self.cli("select", DOC, selection, *CACHE, "--requirements", DATA / "requirements.json")

@@ -30,12 +30,13 @@ Invoke-Item "$job/review.html"
 
 ## 可运行测试
 
-在仓库根目录执行 `python -B -X utf8 tests/cases.py`，预期三项均为 ok，最终显示 OK。也可以逐条运行。每次在独立临时目录中用同一按键电路测试三种行为，结束后自动清理。
+在仓库根目录执行 `python -B -X utf8 tests/cases.py`，预期四项均为 ok，最终显示 OK。也可以逐条运行。每次在独立临时目录中用随附按键电路及合成标注样例测试，结束后自动清理。
 
 |案例|运行命令|预期结果|
 |---|---|---|
 |未锁定预览|`python -B -X utf8 tests/cases.py Cases.test_preview`|15 件、34 脚、6 网，两份 HTML 非空，禁止写入|
 |选型到排版|`python -B -X utf8 tests/cases.py Cases.test_lock`|先锁选型再锁电路，排版继承锁，独立 check 通过|
+|网络标注| `python -B -X utf8 tests/cases.py Cases.test_markers` |侧边供电脚使用标识，信号用标签，拒绝错类和孤立标识|
 |错接检测|`python -B -X utf8 tests/cases.py Cases.test_rewire`|把 SW1.1 从 KEY_PREV 接到 KEY_NEXT，diff 返回 1 并定位变化，原锁不变，测试通过|
 
 ## 通过 Agent 使用

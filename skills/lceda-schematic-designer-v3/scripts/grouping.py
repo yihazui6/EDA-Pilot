@@ -58,6 +58,10 @@ def usable(t):
     ids = [p['r'] for p in t.parts]
     if len(ids) != len(set(ids)) or not set(ids) <= set(ctx.pool):
         return False
+    try:
+        t.place_flags()
+    except ValueError:
+        return False
     left, bottom, right, top = t.bounds()
     if right-left>2200 or top-bottom>1300:
         return False
@@ -68,7 +72,7 @@ def usable(t):
             obj.update(frame=1, role=t.role)
     frame = dict(id=1,x=30,y=1620,w=2275,h=1410,title='',info='')
     spec = dict(components={r:ctx.c[r] for r in ids},power=sorted(ctx.power),ground=sorted(ctx.gnd))
-    plan = dict(**vars(tile),sheet='A2',width=2338,height=1652,frames=[frame],power=spec['power'])
+    plan = dict(**vars(tile),sheet='A2',width=2338,height=1652,frames=[frame],power=spec['power'],ground=spec['ground'])
     return audit.audit(spec,plan)['ok']
 
 

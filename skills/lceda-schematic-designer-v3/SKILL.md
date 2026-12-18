@@ -26,6 +26,10 @@ description: 立创 EDA 专业版原理图设计、选型、逐脚审核、需�
 2. 根据 [电路输入](references/input.md) 给出逐脚表与功能分组，无须计算坐标。带选型锁运行 review。查阅 [电气规则与资料](references/electrical.md) 和 [器件身份](references/identity.md)。先解决阻断问题，明确风险及规则未覆盖的条款。电路确认后用 freeze 带原选型锁生成电路锁。若有已确认内容变化，先用 diff 展示旧值、新值、影响及替代方案，经用户明确批准后才可用变更摘要生成新锁。
 3. 带电路锁运行 plan 和 check，检查 [全页与局部](references/quality.md)、review.md 和 check.json。向用户报告选定方案、风险、未验证条件及目标工程。拟写入的版本和目标须在用户授权范围内，按 [实机手册](references/execution.md) 执行 write。只在独立空会话中新建工程。
 
+## 导线与网络标注
+
+先核实各网用途，按 [电路输入](references/input.md) 列全 power 与 ground。同框局部电路优先实体导线，禁止为放标签拆线。跨框按同名网络连接。电源与地分别使用原生 Power、Ground 网络标识，IO 等信号用网络标签。所有方向一致。按 [图面检查](references/quality.md) 在排版后和原生保存重开后复核，错类、混用、孤立或遗漏均不得通过。
+
 ## 判断是否完成
 
 - 返回码非零先看错误。布局失败保持用户确认的电路与物料，修分组或几何。禁止为了排版改料、删除需求、重建基线洗掉差异、修改检查结果或越过写入流程。

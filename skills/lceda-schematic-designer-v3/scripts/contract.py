@@ -115,7 +115,10 @@ def capture(data,doc,req,stage):
             row['nonPcbReason']=c.get('nonPcbReason')
         rows[ref]=row
     payload=dict(stage=stage,project=data['name'],requirements=req,parts=rows)
-    if stage=='circuit':payload['power']=sorted(data['power'])
+    if stage=='circuit':
+        payload['power']=sorted(data['power'])
+        ground=sorted(data.get('ground',['GND']))
+        if ground!=sorted({'GND'}&set(data['power'])):payload['ground']=ground
     return payload
 
 def freeze(payload,parent=None,reason=None,approval=None):
@@ -157,7 +160,7 @@ def changes(parent,new):
     if old['stage']=='selection':
         import copy
         new=copy.deepcopy(new)
-        new['stage']='selection';new.pop('power',None)
+        new['stage']='selection';new.pop('power',None);new.pop('ground',None)
         for r,v in new['parts'].items():
             for key in ('pins','nonPcbReason'):v.pop(key,None)
             if r not in old['parts']:continue
