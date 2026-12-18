@@ -42,6 +42,43 @@ class Memory(unittest.TestCase):
         self.assertFalse(mem.recall(self.db,'sch',['C231643']))
         self.assertEqual(self.first,mem.capture(self.db,mem.normalize(sample())))
 
+    def test_unresolved(self):
+        changed = sample()
+        pin = changed['net']['components']['sw']['pinInfoMap']['1']
+        pin['netUnresolved'] = False
+        self.assertEqual(self.first, mem.capture(self.db, mem.normalize(changed)))
+        pin['netUnresolved'] = True
+        result = mem.capture(self.db, mem.normalize(changed), self.first['sample'])
+        self.assertNotEqual(result['sample'], self.first['sample'])
+        self.assertEqual([c['item'] for c in result['changes']], ['连接/SW1.1'])
+        self.assertIn('SW1.1 网络未解析', result['added'])
+        fixed = mem.capture(self.db, mem.normalize(sample()), result['sample'])
+        self.assertEqual(fixed['disappeared'], result['added'])
+
+    def test_supplier_conflict(self):
+        changed = sample()
+        info = changed['parts'][0]['info']
+        info['SupplierId'] = 'C231643'
+        self.assertEqual(self.first, mem.capture(self.db, mem.normalize(changed)))
+        info['SupplierId'] = 'C999'
+        with self.assertRaisesRegex(ValueError, 'SW1.*料号'):
+            mem.normalize(changed)
+        changed['net']['components']['sw']['props']['Supplier Part'] = 'C999'
+        updated = mem.normalize(changed)
+        self.assertEqual(updated['codes'], ['C999'])
+        self.assertEqual(mem.compare(mem.normalize(sample()), updated)['changes'][0]['item'], '物料/SW1')
+
+    def test_primitive_ids(self):
+        for group in ('wires', 'texts', 'rectangles'):
+            with self.subTest(group=group):
+                changed = sample()
+                changed[group] = [{'PrimitiveId':'a'}, {'PrimitiveId':'b'}]
+                self.assertIn(group+'/b', mem.normalize(changed)['facts'])
+                for invalid in ('a', ' ', None):
+                    changed[group][1]['PrimitiveId'] = invalid
+                    with self.assertRaises(ValueError):
+                        mem.normalize(changed)
+
     def test_scope(self):
         mem.approve(self.db,self.first['case'],'查按键','实测')
         self.assertFalse(mem.recall(self.db,'sch',['C231643']))
