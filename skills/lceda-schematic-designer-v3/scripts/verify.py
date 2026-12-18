@@ -131,7 +131,7 @@ def _check_sheet(plan, snapshot, check, stats):
 
 def _check_wires(plan, snapshot, check, stats):
     actual, flags = {}, {}
-    segs = labels = matched = 0
+    segs = labels = matched = power_labels = 0
     for w in snapshot['wires']:
         key, count = _geometry(w['Line'])
         segs += count
@@ -157,9 +157,12 @@ def _check_wires(plan, snapshot, check, stats):
         attr = attrs[0] if attrs else {}
         text, flag = item.get('text'), item.get('flag')
         check(bool(text) != bool(flag), f'{label} 计划缺少或重复指定网名与符号')
+        expected = ('ground' if name in plan.get('ground',['GND']) else 'power') if name in plan['power'] else None
+        check((flag[2] if flag else None) == expected, f'{label} 标注与网络类别不符')
         if text:
             check(_attr(attr, name, *text), f'{label} 可见网名、锚点、方向、对齐或字号不符', 'drawing')
-            labels += int(attr.get('ValueVisible') is True)
+            labels += int(attr.get('ValueVisible') is True and expected is None)
+        power_labels += int(expected is not None and attr.get('ValueVisible') is True)
         if flag:
             check(attr.get('ValueVisible') is False and not attr.get('KeyVisible'),
                   f'{label} 电源线岛上有额外可见网名', 'drawing')
@@ -179,7 +182,7 @@ def _check_wires(plan, snapshot, check, stats):
     check(not actual, f'多余或路径不同的线岛 {len(actual)} 个，示例 {[w["Net"] for w in list(actual.values())[:5]]}')
     check(not flags, f'多余电源标记 {len(flags)} 个，示例 {list(flags)[:5]}')
     stats.update(wires=len(snapshot['wires']), segments=segs, comparedWires=matched,
-                 flags=len(snapshot['symbols']), signalLabels=labels)
+                 flags=len(snapshot['symbols']), signalLabels=labels, powerLabels=power_labels)
 
 
 def _index(items, key, group, check):

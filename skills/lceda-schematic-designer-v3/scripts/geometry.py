@@ -1,5 +1,6 @@
 """Geometry in EDA raw units, absolute y-up. Every wire is one named physical tree."""
 import math,re,unicodedata
+from functools import lru_cache
 from collections import defaultdict,Counter
 from itertools import pairwise
 
@@ -94,9 +95,21 @@ def segs(*points):
 
 def pin(p,net):
     return next(tuple(t[:2]) for t in p['pins'].values() if t[2]==net)
+@lru_cache(maxsize=32)
+def flag_tracks(offset, facing):
+    # Outward distance, lateral shift and final outward segment, on a 5-unit grid.
+    options=[(l,0,0) for l in range(0,205,5)]
+    options.extend((a,b,c) for a in range(0,115,5)
+                   for b in range(-90,95,5) if b
+                   for c in range(0,105,10))
+    def cost(q):
+        a,b,c=q
+        return a+abs(b)+c+(25 if b else 0)+6*max(0,offset+b*facing)
+    return sorted(options,key=cost)
+
 class Tile:
     def __init__(self,ctx,role):
-        self.ctx=ctx;self.role=role;self.parts=[];self.wires=[];self.notes=[]
+        self.pending=[];self.ctx=ctx;self.role=role;self.parts=[];self.wires=[];self.notes=[]
     def put(self,r,x,y,a=0,cap=None):
         p=component(r,self.ctx.c[r],x,y,a,cap);self.parts.append(p)
         return p
@@ -118,7 +131,10 @@ class Tile:
         return data
     def end(self,n,pt,path,side):
         kind='ground' if n in self.ctx.gnd and side=='bottom' else 'power' if n in self.ctx.power-self.ctx.gnd and side=='top' else side
-        return self.wire(n,path,pt,kind)
+        w=self.wire(n,path,pt,kind)
+        if n in self.ctx.power and not w['flag']:
+            self.pending.append((w,pt[:2],side))
+        return w
     def arms(self,p,ignore=()):
         # Bundle adjacent supply pins on one side and give the label a single anchor.
         group=defaultdict(list)
@@ -139,7 +155,45 @@ class Tile:
             bb.append(mark_box(w));bb.extend(rect(s[:2],s[2:]) for s in w['path'])
         for note in self.notes:bb.append(text_box(note['text'],note['x'],note['y'],5,10))
         return union(bb)
+    def place_flags(self):
+        # Reserve signal labels and all stubs before extending dense supply pins.
+        if not self.pending:return
+        for w,_,_ in self.pending:w['text']=None
+        def order(row):
+            w,(_,y),side=row
+            return (side, y if w['n'] in self.ctx.gnd else -y)
+        for w,(x,y),side in sorted(self.pending,key=order):
+            kind='ground' if w['n'] in self.ctx.gnd else 'power'
+            dx,dy=D[side]
+            keep=[b for p in self.parts for b in (pad(p['hull'],5),cap_box(p))]
+            keep.extend(text_box(t['text'],t['x'],t['y'],5,10) for t in self.notes)
+            for other in self.wires:
+                if other is w:continue
+                if other['flag'] or other['text']:keep.append(mark_box(other))
+                keep.extend(rect(s[:2],s[2:]) for s in other['path'])
+            def clear(box):return not any(hit(box,b,1) for b in keep)
+            # Leave escape space for the neighbouring pin facing the flag.
+            direction=1 if kind=='power' else -1
+            near=[direction*(py-y) for other,(px,py),s in self.pending
+                  if s==side and px==x and 0<direction*(py-y)<=25 and not other['flag']]
+            offset=(25 if kind=='power' else 20)-min(near) if near and dx else 0
+            for a,b,c in flag_tracks(offset,dx*direction):
+                elbow=(x+a*dx,y+a*dy)
+                turn=(elbow[0]+b*dy,elbow[1]+b*dx)
+                tip=(turn[0]+c*dx,turn[1]+c*dy)
+                flag=[*tip,kind]
+                box=mark_box(dict(w,flag=flag))
+                if not clear(box):continue
+                path=segs((x,y),elbow,turn,tip)
+                if not all(clear(rect(s[:2],s[2:])) for s in path):continue
+                if any(hit(box,rect(s[:2],s[2:])) for s in path+w['path']):continue
+                w['flag']=flag
+                w['path'].extend(path)
+                break
+            req(w['flag'],f"{w['n']} 在 {(x,y)} 无标识空间，请调整布局")
+        self.pending.clear()
     def finish(self):
+        self.place_flags()
         l,b,r,t=self.bounds();x=up(-l);y=up(-b)
         move(self,x,y);self.w=up(r)+x;self.h=up(t)+y
         return self

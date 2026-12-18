@@ -138,7 +138,7 @@ def instantiate(data,groups,alt):
     _,paper,layout=alt
     pw,ph=PAPERS[paper]
     plan=dict(name=data['name'],width=pw,height=ph,sheet=paper,frames=[],parts=[],wires=[],notes=[],
-         power=data['power'],footer=['供电与接口   ·   核对允许电压、电流和插接方向','装配提示   ·   DNP 默认不装，* 为条件装配','读图提示   ·   同名网络相连，交叉无点不连接'])
+         power=data['power'],ground=data.get('ground',['GND']),footer=['供电与接口   ·   核对允许电压、电流和插接方向','装配提示   ·   DNP 默认不装，* 为条件装配','读图提示   ·   同名网络相连，交叉无点不连接'])
     for idx,(i,(x,y,w,h,coords)) in enumerate(sorted(layout.items(),key=lambda it:(-it[1][1],it[1][0])),1):
         m=data['modules'][i]
         plan['frames'].append(dict(id=idx,title=m['title'],info=m.get('info',''),x=x,y=y,w=w,h=h))

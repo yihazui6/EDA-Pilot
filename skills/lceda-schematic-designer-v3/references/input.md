@@ -18,7 +18,8 @@
 |字段|含义|
 |---|---|
 |name|工程名。也接受 target 或 project。避免使用文件名禁用字符|
-|power|电源域的实际网名，例如 GND、3V3、VDD_SPI。没有列出的网按信号放置，绝不合并不同电源。默认只识别一组常用名称|
+|power|列出全部供电与地网络，例如 GND、3V3、VDD_SPI、USB_5V、BAT+。按实际用途核实自定义电源，未列出的网按信号处理。不得合并电源域，BAT_ADC 等采样信号仍为信号|
+|ground|power 中所有地网的子集，例如 ["GND","AGND"]。省略时识别常见地名，自定义地名需显式列出|
 |components|位号到器件的映射，也接受 parts。位号应以字母开头、数字结尾。使用真实器件前缀，R/C/L、SW、Q、Y/X、LED 等用于识别电路组合|
 |lcsc|立创料号，例如 C30926。也接受 code。可同时传入准确的 library、device、symbol、footprint、model 约束身份|
 |pins|列出该符号全部物理脚号，键为字符串，值为准确网名或明确不连接的 null。也接受含 number、net 的逐脚对象数组。机械固定脚按实物接法独立处理|

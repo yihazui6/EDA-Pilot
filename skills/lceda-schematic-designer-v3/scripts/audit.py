@@ -36,6 +36,8 @@ def audit(data,plan):
         for j,g in frames.items():
             if j<i:test(not hit([f['x'],f['y']-f['h'],f['x']+f['w'],f['y']],[g['x'],g['y']-g['h'],g['x']+g['w'],g['y']],5),'框碰撞',i,j)
     parts=data['components'];gnd=set(data.get('ground',['GND']))
+    test(set(plan['power'])==set(data['power']) and set(plan.get('ground',['GND']))==gnd,'电源或地分类变化')
+    test(gnd.intersection(w['n'] for w in plan['wires'])<=set(data['power']),'地网络未归入电源')
     test(set(p['r'] for p in plan['parts'])==set(parts),'位号集合变化')
     pins={};directions={};nc=0
     for p in plan['parts']:
@@ -56,6 +58,7 @@ def audit(data,plan):
     visited=set();points={};arcs=set()
     for j,w in enumerate(plan['wires']):
         n=w['n'];tag=n+'#'+str(j);paths=w['path']
+        test(bool(w['flag'])==(n in data['power']),'网络标注类型错误',tag)
         if w['flag']:
             test(n in data['power'] and ((n in gnd)==(w['flag'][2]=='ground')),'电源域不一致',n)
         labels.append((tag,mark_box(w),w['frame']))
@@ -107,6 +110,10 @@ def audit(data,plan):
                 test(exits_own_pin(b,k,a,n.rsplit('#',1)[0],pins,directions),'线穿器件',a,n)
     for net,x in nets.items():
         if x==1:issues.append('单端网络，请核实用途 '+net)
+    local=Counter((w['frame'],w['n']) for w in plan['wires'] if w['n'] not in data['power'])
+    for (frame,net),count in sorted(local.items()):
+        if count>1:
+            issues.append(f"同框信号分为 {count} 段，复核能否实体直连并说明分段原因 {frames[frame]['title']} {net}")
     flags=sum(bool(w['flag']) for w in plan['wires'])
     hist=Counter(p['a'] for p in plan['parts'])
     stats=dict(parts=len(parts),pins=len(pins),nets=len(nets),nc=nc,modules=len(frames),sheet=plan['sheet'],
