@@ -4,16 +4,16 @@
 
 ## 最短演练
 
-以下仅用本地示例模拟两个已确认阶段。对同一路径重复运行会拒绝覆盖，改用新的工作目录。
+下列阶段分别执行，等待用户回复，再打开本人确认窗口。无人值守测试用 demo。对同一路径重复运行会拒绝覆盖，改用新的工作目录。
 
 ```powershell
 $cli = 'scripts/board.py'
 $job = Join-Path $env:TEMP ('eda-v3-' + [guid]::NewGuid().ToString('N'))
 $lib = 'assets/library.json'
-$doc = 'assets/example.json'
-python -B -X utf8 $cli select $doc "$job/选型锁.json" --cache $lib --requirements assets/requirements.json
+$doc = 'assets/example-v31.json'
+python -B -X utf8 $cli select $doc "$job/选型锁.json" --cache $lib --requirements assets/requirements-v31.json --confirm-window
 python -B -X utf8 $cli review $doc "$job/审核" --cache $lib --lock "$job/选型锁.json"
-python -B -X utf8 $cli freeze $doc "$job/电路锁.json" --cache $lib --lock "$job/选型锁.json"
+python -B -X utf8 $cli freeze $doc "$job/电路锁.json" --cache $lib --lock "$job/选型锁.json" --confirm-window
 python -B -X utf8 $cli plan $doc "$job/排版" --cache $lib --lock "$job/电路锁.json"
 python -B -X utf8 $cli check "$job/排版"
 ```
@@ -53,7 +53,7 @@ python -B -X utf8 $cli check "$job/排版"
 
 ```powershell
 python -B -X utf8 scripts/board.py diff "新版电路.json" --lock "旧电路锁.json" --cache "官方库.json"
-python -B -X utf8 scripts/board.py freeze "新版电路.json" "新电路锁.json" --lock "旧电路锁.json" --cache "官方库.json" --change 用户所审版本的完整变更摘要 --reason "经确认的具体更改理由"
+python -B -X utf8 scripts/board.py freeze "新版电路.json" "新电路锁.json" --lock "旧电路锁.json" --cache "官方库.json" --change 用户所审版本的完整变更摘要 --reason "经确认的具体更改理由" --confirm-window
 ```
 
 没有电路锁时 plan 允许生成离线草图。锁不符时直接输出差异并停止排版。有明确电路阻断项时，允许预览以便讨论，命令返回非零，预览不能用于写入。check 会重新检查清单、基线、图面和电气结果，旧报告或预览被改动须重新生成。原生 write 在任何 EDA 操作前核对外部电路锁和用户审阅的摘要。

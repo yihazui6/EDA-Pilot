@@ -143,7 +143,16 @@ def check_geometry(row,ref,pins,ident):
     g=row['geom']
     need(g['uuid']==row['symbol'],f'{ref} 符号身份与几何不符')
     need(Counter(t['pinNumber'] for t in g['pins'])==Counter(pins.keys()),f'{ref} 符号脚号与逐脚表不相符或有重复号')
-    need(Counter(row['padNumbers'])==Counter(pins.keys()),f'{ref} 封装焊盘不一一对应，需单独复核')
+    expected_pads=Counter(pins.keys())
+    # Espressif WROOM-1 v1.8, table 3: EPAD 41 is GND. This land pattern splits it 3x3.
+    if (row.get('lcsc')=='C2913198' and row['model']=='ESP32-S3-WROOM-1-N8'
+            and row['footprint']=='15ed5b9f5e944f29a5779c6dbf832e2c'
+            and row['symbol']=='9792bbed94e84863b3dc6e8a27179bd2'
+            and row['padNumbers'].count('41')==9):
+        need(pins.get('41')=='GND' and {t['pinName'] for t in g['pins'] if t['pinNumber']=='41'}=={'EP'},
+             f'{ref} EP 41 分片焊盘必须全部接 GND')
+        expected_pads['41']=9
+    need(Counter(row['padNumbers'])==expected_pads,f'{ref} 封装焊盘不一一对应，需单独复核')
     box=g['bodyBBox']
     for axis in ('X','Y'):
         lower,upper=box['min'+axis],box['max'+axis]

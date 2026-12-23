@@ -1,4 +1,4 @@
 interface:
-  display_name: "立创 EDA 原理图设计 V3"
+  display_name: "立创 EDA 原理图设计 V3.1"
   short_description: "锁定需求与料号，核查电路，按功能排版并复核专业版原生图纸"
-  default_prompt: "使用 $lceda-schematic-designer-v3 记录需求，保留已确认物料与接线，核查供电、接口与装配，生成分区原理图和逐项审阅报告。"
+  default_prompt: "使用 $lceda-schematic-designer-v3 按模式二先让我选核心器件，外围自主设计，保留已确认物料与接线，核查供电、接口与装配，生成分区原理图和逐项审阅报告。"

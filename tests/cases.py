@@ -19,6 +19,14 @@ class Cases(unittest.TestCase):
         self.job = Path(work.name)
 
     def cli(self, *args, expected=0):
+        if args[0] in ('select','freeze') and not expected:
+            from unittest.mock import patch
+            with patch.object(sys,'path',[str(SKILL/'scripts'),*sys.path]):
+                import board, consent
+                with patch.object(consent,'human',return_value=True), patch.object(
+                        consent,'log_dir',return_value=self.job/'approvals'), patch.object(
+                        sys,'argv',['board.py',*map(str,args),'--confirm-window']):
+                    return board.main()
         proc = subprocess.run(
             [sys.executable, "-B", "-X", "utf8", SKILL / "scripts/board.py", *args],
             encoding="utf-8", capture_output=True, timeout=90,

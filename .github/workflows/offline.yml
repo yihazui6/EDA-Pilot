@@ -17,4 +17,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -B -X utf8 tests/cases.py
+      - run: python -B -X utf8 tests/v31.py
       - run: python -B -X utf8 tests/memory.py
+      - run: python -B -X utf8 tests/portable.py
+      - run: python -B -X utf8 tests/local_tools.py
+      - run: python -B -X utf8 tests/skill_entry.py
+      - run: python -B -X utf8 tests/directed_layout.py
+      - run: python -B -X utf8 tests/test_model_eval.py
+      - run: python -B -X utf8 tests/model_eval.py selftest work/eval-ci

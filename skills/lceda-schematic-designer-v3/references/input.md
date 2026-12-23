@@ -5,10 +5,10 @@
 ```json
 {
   "name": "电源旁路示例",
-  "power": ["GND", "V3V3"],
+  "power": ["GND", "+3.3V"],
   "components": {
-    "C1": {"lcsc": "C30926", "value": "100nF", "pins": {"1": "V3V3", "2": "GND"}, "block": "电源旁路"},
-    "C2": {"lcsc": "C30926", "value": "100nF", "pins": {"1": "V3V3", "2": "GND"}, "block": "电源旁路"}
+    "C1": {"lcsc": "C30926", "value": "100nF", "pins": {"1": "+3.3V", "2": "GND"}, "block": "电源旁路"},
+    "C2": {"lcsc": "C30926", "value": "100nF", "pins": {"1": "+3.3V", "2": "GND"}, "block": "电源旁路"}
   }
 }
 ```

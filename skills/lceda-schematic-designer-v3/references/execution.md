@@ -11,10 +11,12 @@
 
 ## 原生绘制
 
+已启用本地库的正式项目按 [电路库](circuit-library.md) 用 scripts/circuits.py write-v3 替代下方 write 命令，只执行一次。独立测试或明确排除归档时使用下方原命令。
+
 仅在用户授权范围内使用。write 要求独立、未打开任何项目的 CLI 隐藏窗口和本地半离线模式。可以继续使用仍为空白的查库会话。工程名为输入名称，测试副本另加下划线后缀。名称冲突时保留已有工程。
 
 ```powershell
-python -B -X utf8 scripts/board.py write "PATH/预览01" "PATH/原生记录01" --session SESSION --name "核准的工程名称" --lock "PATH/电路锁.json" --approved 预览对应的完整摘要
+python -B -X utf8 scripts/board.py write "PATH/预览01" "PATH/原生记录01" --session SESSION --name "核准的工程名称" --lock "PATH/电路锁.json" --approved 预览对应的完整摘要 --confirm-window
 ```
 
 --lock 指向与排版时完全相同的外部电路锁。用 check 输出的 review 值替换最后一个参数。该摘要验证文件版本，不能替代用户授权。会话、参数或清单不符时停止。不得通过自动选择第一个工程、改用用户活动页、删除原有图元或直接改工程数据库来恢复。执行时请等待 CLI 进程完成，阶段日志保存在原生记录目录。

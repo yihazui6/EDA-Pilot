@@ -4,7 +4,7 @@ from pathlib import Path
 from collections import defaultdict
 from itertools import combinations
 from copy import deepcopy
-import layout,geometry,routes,audit,native,preview,intake
+import layout,geometry,routes,audit,native,preview,intake,directed
 
 def read(f):
     return intake.read(f)
@@ -63,16 +63,24 @@ def exclusive(f,obj):
 def review_files(out,doc,data,requirements,lock):
     new_dir(out)
     report=contract.summarize(data,doc,requirements,lock)
+    import design_policy
+    policy=design_policy.inspect(contract.capture(data,doc,requirements,'circuit'))
+    save(out/'policy-review.json',policy)
     for name,obj in [('input',data),('circuit',doc),('requirements',requirements),('baseline',lock),('review',report)]:
         save(out/(name+'.json'),obj)
     (out/'review.md').write_text(contract.markdown(report),encoding='utf8')
     (out/'review.html').write_text(reports.page(report),encoding='utf8')
     if lock:
         try:
-            import experience
+            from local_store import lookup
             codes=[p.get('lcsc') or p.get('code') for p in doc.get('components',doc.get('parts',{})).values()]
-            with experience.database() as db:
-                report['localReminders']=experience.recall(db,'sch',codes)
+            context=lookup([],codes)
+            report['localReminders']=context['memory']['items']
+            report['localCircuits']=context['library']['items']
+            report['localStores']={k:v['status'] for k,v in context.items()}
+            for key in ('memory','library'):
+                if context[key]['status']=='error':
+                    report['local'+key.title()+'Error']=context[key]['error']
         except Exception as error:
             report['localMemoryError']=str(error)
         save(out/'local-reminders.json', {k:v for k,v in report.items() if k.startswith('local')})
@@ -83,13 +91,27 @@ def summary(r,out):
                 warnings=len(r['warnings']),checks=len(r['checks']),report=str(out/'review.md'),
                 **{k:v for k,v in r.items() if k.startswith('local')})
 
-def compile_board(data,out,doc=None,requirements=None,lock=None):
+def compile_board(data,out,doc=None,requirements=None,lock=None,proposal=None,*,optimize=False,repair=False):
     need(not data.get('draft'),'草稿缺少真实库身份')
     doc=doc if doc is not None else data
     report=review_files(out,doc,data,requirements or {},lock)
     if report['changes']:
         raise ValueError('锁定内容发生变化，停止排版。见 '+str(out/'review.md'))
-    rows=list(candidates(data))
+    if proposal is None:
+        rows=list(candidates(data))
+        if optimize:
+            import refine
+            rows.extend(list(refine.improve(data,rows)))
+    else:
+        rows=list(directed.candidates(data,proposal))
+        if repair:
+            import refine
+            fixed=refine.repair(data,proposal,rows)
+            if fixed:
+                save(out/'layout-original.json',proposal)
+                save(out/'repair.json',dict(before=[v['errors'] for _,_,v in rows],action='四路分叉错开，另存几何方案，须重新审阅'))
+                proposal,rows=fixed
+        save(out/'layout.json',proposal)
     save(out/'candidates.json',[dict(score=score,layout=[[f['title'],f['x'],f['y'],f['w'],f['h']] for f in p['frames']],**v) for score,p,v in rows])
     good=[i for i,t in enumerate(rows) if t[2]['ok']]
     if not good:raise ValueError('无合格布局，保持选型与网络不变，查看 candidates.json '+str(rows[0][2]['errors'][:6]))
@@ -105,10 +127,21 @@ def compile_board(data,out,doc=None,requirements=None,lock=None):
     check.update(ok=report['ok'],eligible=report['eligible'],locked=report['locked'],
                  errors=verdict['errors']+[i['message'] for i in report['errors']],
                  warnings=verdict['warnings']+[i['message'] for i in report['warnings']])
+    if proposal is not None:
+        check.update(layoutMode=proposal['mode'],layoutDigest=sha(out/'layout.json'))
+    if (out/'repair.json').is_file():check['repaired']=True
+    if optimize and proposal is None:check['optimized']=True
     save(out/'check.json',check)
     hashes={f:sha(out/f) for f in FILES}
+    if check.get('repaired'):
+        for name in ('repair.json','layout-original.json'):hashes[name]=sha(out/name)
+    if proposal is not None:
+        hashes['layout.json']=check['layoutDigest']
     save(out/'manifest.json',dict(version=3,files=hashes))
-    return dict(output=str(out),compared=len(rows),stats=verdict['stats'],review=sha(out/'manifest.json'),**summary(report,out))
+    policy=read(out/'policy-review.json')
+    return dict(summary(report,out),output=str(out),compared=len(rows),stats=verdict['stats'],
+                review=sha(out/'manifest.json'),policy=policy,approvalRequired=True,
+                ok=report['ok'] and not policy['errors'],eligible=report['eligible'] and not policy['errors'])
 
 def load_checked(folder,approval=None,external=None,*,historical=False):
     seal=folder/'manifest.json'
@@ -121,6 +154,21 @@ def load_checked(folder,approval=None,external=None,*,historical=False):
     data=read(folder/'input.json');plan=read(folder/'plan.json')
     result=audit.audit(data,plan)
     check=read(folder/'check.json')
+    if check.get('repaired'):
+        for filename in ('repair.json','layout-original.json'):
+            need(sha(folder/filename)==manifest['files'][filename],'纠错记录被改动')
+    if 'layoutMode' in check or 'layout.json' in manifest['files']:
+        need(version==3 and sha(folder/'layout.json')==check.get('layoutDigest')==manifest['files'].get('layout.json'),
+             '排版约束已变化，须重新审阅')
+        proposal=read(folder/'layout.json')
+        need(proposal['mode']==check['layoutMode'],'排版模式不匹配')
+        # Verify the selected geometry without trusting embedded pin or wire data.
+        variants=list(directed.proposals(data,proposal))
+        index=check['candidate']-1
+        need(0<=index<len(variants),'未知候选方案')
+        rebuilt=directed.build(data,proposal['frames'],*variants[index])
+        for field in ('sheet','width','height','frames','parts','wires','notes'):
+            need(rebuilt[field]==plan[field],'排版与约束不一致 '+field)
     # Historical read-only comparisons still report each wrong marker in verify.
     errors=[e for e in result['errors'] if not (historical and approval is None
             and e.startswith('网络标注类型错误 '))]
@@ -164,18 +212,29 @@ def parser():
     commands=ap.add_subparsers(dest='cmd',required=True)
     p=commands.add_parser('demo',help='运行随附离线示例，不写工程')
     p.add_argument('out',type=Path)
+    p.add_argument('--layout',type=Path,help='AI 或混合排版 JSON，省略时沿用自动算法')
+    p=commands.add_parser('layout-template',help='从通过检查的预览导出几何模板')
+    p.add_argument('folder',type=Path)
+    p.add_argument('out',type=Path)
+    p.add_argument('--mode',choices=['ai','hybrid'],default='ai')
+    p=commands.add_parser('compare-layouts',help='比较同一电路不同布局，不写工程')
+    p.add_argument('folders',type=Path,nargs='+')
+    p.add_argument('--html',type=Path,help='导出可离线打开的方案对照页')
     for cmd,description in [('select','冻结选型，支持只有器件和料号的清单'),
                             ('freeze','冻结已确认的电路、需求、装配和逐脚连接'),
                             ('diff','按原锁比较变更，输出变化明细及待确认的摘要'),
                             ('review','仅做电路与约束审查'),('plan','审查电路并生成离线可视化方案')]:
         p=commands.add_parser(cmd,help=description)
         p.add_argument('circuit',type=Path)
+        if cmd=='plan':p.add_argument('--layout',type=Path,help='AI 或混合排版 JSON')
         if cmd!='diff':p.add_argument('out',type=Path,help=('新的基线文件' if cmd in ('select','freeze') else '新目录'))
         p.add_argument('--cache',type=Path);p.add_argument('--session')
         p.add_argument('--evidence',type=Path,action='append',help='用同一料号来源的 .esch2 复核库属性')
         p.add_argument('--requirements',type=Path,help='需求和约束 JSON，已有锁时默认继承')
         p.add_argument('--lock',type=Path,required=cmd=='diff',help='先前经用户确认的选型锁或电路锁')
         if cmd in ('select','freeze'):
+            p.add_argument('--confirm-window',action='store_true',help='仅在用户选择后弹出本机确认窗口')
+            p.add_argument('--mode',choices=['core','all','recommend'],help='默认 core，用户选择核心器件')
             p.add_argument('--change',help='仅限用户批准具体差异后，传入 diff 返回的摘要')
             p.add_argument('--reason',help='记录经确认的变更缘由')
         if cmd=='diff':p.add_argument('--selection',action='store_true',help='仅比较两份选型清单')
@@ -185,10 +244,17 @@ def parser():
     p.add_argument('folder',type=Path);p.add_argument('out',type=Path)
     p.add_argument('--session',required=True);p.add_argument('--name',required=True)
     p.add_argument('--lock',type=Path,required=True,help='与预览一致的外部电路锁文件')
+    p.add_argument('--confirm-window',action='store_true',help='最终预览须本人操作本机确认窗口')
     p.add_argument('--approved',required=True,help='用户审阅的完整预览清单 SHA-256')
     p=commands.add_parser('verify',help='复核原生保存快照，可读 V2 存档')
     p.add_argument('folder',type=Path);p.add_argument('snapshot',type=Path);p.add_argument('out',type=Path)
     p.add_argument('--source',type=Path,help='同一次保存的 .esch2 文件，核对官方库来源')
+    for key in ('demo','plan'):
+        c=commands.choices[key]
+        group=c.add_mutually_exclusive_group()
+        group.add_argument('--optimize',action='store_true',help='额外比较测试点局部直连')
+        group.add_argument('--classic',action='store_true',help='仅原算法')
+        group.add_argument('--repair',action='store_true',help='允许另存四路标签分叉修正候选')
     return ap
 
 def prepare_args(args):
@@ -197,6 +263,8 @@ def prepare_args(args):
     req=contract.specification(doc,read(args.requirements) if args.requirements else None,lock)
     selection=args.cmd=='select' or getattr(args,'selection',False)
     protected=[args.circuit,args.lock,args.requirements,*list(args.evidence or []),getattr(args,'out',None)]
+    if getattr(args,'layout',None):
+        protected.append(args.layout)
     if args.cache:
         need(all(args.cache.resolve()!=p.resolve() for p in protected if p),'缓存不能覆盖输入、锁、证据或输出')
     if args.cmd in ('select','freeze'):
@@ -214,26 +282,77 @@ def prepare_args(args):
             delta=contract.changes(lock,payload)
             return dict(ok=not delta,changes=delta,change=contract.ticket(lock,payload) if delta else None)
         result=contract.freeze(payload,lock,args.reason,args.change)
+        import consent
+        need(args.confirm_window,'等待用户选型或电路确认。确认后加 --confirm-window，本人操作本机窗口。离线可先 review')
+        consent.authorize_lock(result,lock,args.mode)
         exclusive(args.out,result)
         return dict(lock=str(args.out),digest=result['digest'],stage=payload['stage'],parts=len(payload['parts']),
                     changes=result['changes'],notice='仅保存基准，须另行执行电路审查和排版确认')
     if args.cmd=='review':
         rep=review_files(args.out,doc,data,req,lock)
-        return summary(rep,args.out)
-    return compile_board(data,args.out,doc,req,lock)
+        policy=read(args.out/'policy-review.json')
+        return dict(summary(rep,args.out),policy=policy,ok=rep['ok'] and not policy['errors'],
+                    eligible=rep['eligible'] and not policy['errors'])
+    return compile_board(data,args.out,doc,req,lock,read_proposal(args),optimize=args.optimize or bool(not args.classic and not args.layout and lock and lock.get('confirmation')),repair=args.repair)
+
+
+def read_proposal(args):
+    need(not args.repair or args.layout,'--repair 只适用于 --layout')
+    need(not args.layout or not (args.optimize or args.classic),'自动模式选项不适用于指定布局')
+    if args.layout is None:return None
+    obj=read(args.layout)
+    need(isinstance(obj,dict),'排版文件必须是 JSON 对象')
+    return obj
+
+
+def compare_layouts(folders):
+    need(len(folders)>=2,'至少两个预览目录')
+    entries=[]
+    for folder in folders:
+        plan=load_checked(folder)
+        key=[intake.digest(read(folder/name)) for name in ('input.json','requirements.json','baseline.json')]
+        if not entries:base=key
+        need(key==base,'只比较相同电路、需求和锁的方案')
+        check=read(folder/'check.json')
+        verdict=audit.audit(read(folder/'input.json'),plan)
+        entries.append(dict(folder=str(folder),name=plan['name'],mode=check.get('layoutMode','auto'),eligible=check['eligible'],
+                            stats=verdict['stats'],warnings=verdict['warnings'],preview=str(folder/'preview.html')))
+    return dict(layouts=entries)
 
 def main():
     args=parser().parse_args()
+    if args.cmd=='compare-layouts':
+        comparison=compare_layouts(args.folders)
+        if args.html:
+            directed.gallery(comparison['layouts'],args.html)
+            comparison['html']=str(args.html)
+        return comparison
+    if args.cmd=='layout-template':
+        plan=load_checked(args.folder)
+        exclusive(args.out,directed.template(read(args.folder/'input.json'),plan,args.mode))
+        return dict(mode=args.mode,output=str(args.out))
     if args.cmd=='demo':
         base=Path(__file__).resolve().parent.parent/'assets'
         doc=read(base/'example.json')
-        return compile_board(intake.prepare(doc,cache=base/'library.json'),args.out,doc,read(base/'requirements.json'))
+        return compile_board(intake.prepare(doc,cache=base/'library.json'),args.out,doc,read(base/'requirements.json'),proposal=read_proposal(args),optimize=args.optimize,repair=args.repair)
     if args.cmd in ('select','freeze','diff','review','plan'):return prepare_args(args)
     plan=load_checked(args.folder,getattr(args,'approved',None),getattr(args,'lock',None),historical=args.cmd=='verify')
-    if args.cmd=='check':return dict(review=sha(args.folder/'manifest.json'),**read(args.folder/'check.json'))
+    if args.cmd=='check':
+        import design_policy
+        check=read(args.folder/'check.json')
+        lock=read(args.folder/'baseline.json')
+        if not lock or lock['body']['stage']!='circuit':
+            import contract
+            body=contract.capture(read(args.folder/'input.json'),read(args.folder/'circuit.json'),
+                                  read(args.folder/'requirements.json'),'circuit')
+        else:body=lock['body']
+        policy=design_policy.inspect(body)
+        return dict(check,review=sha(args.folder/'manifest.json'),policy=policy,approvalRequired=True,
+                    ok=check['ok'] and not policy['errors'],eligible=check['eligible'] and not policy['errors'])
     if args.cmd=='write':
         need(args.name==plan['name'] or args.name.startswith(plan['name']+'_'),'测试副本以核准名和下划线开头')
-        snap=native.run(plan,args.session,args.out,args.name)
+        need(args.confirm_window,'仅有摘要不能写入，须确认预览并使用 --confirm-window')
+        snap=native.run(plan,args.session,args.out,args.name,folder=args.folder,manifest=args.approved,external=args.lock)
         target=read(args.out/'target.json')
         paths=list((Path(target['base'])/target['title']/'sch').glob('*/*.esch2'))
         result=verify_file(plan,snap,args.out/'verification.json',paths[0] if len(paths)==1 else None)

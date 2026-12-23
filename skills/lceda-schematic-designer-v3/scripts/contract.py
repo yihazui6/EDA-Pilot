@@ -10,7 +10,7 @@ def mapping(obj,what):
 
 def requirements(req, mandatory=False):
     mapping(req,'需求')
-    unknown=set(req)-{'summary','pins','parts','counts','packages','electrical','manual'}
+    unknown=set(req)-{'summary','pins','parts','counts','packages','electrical','manual','powerRoles','powerExceptions','capabilities'}
     need(not unknown,'未识别的需求字段 '+str(sorted(unknown)))
     lines=req.get('summary',[])
     need(type(lines)==list and (not mandatory or bool(lines)),'冻结前请逐条填写 summary 需求原文')

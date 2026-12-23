@@ -129,7 +129,7 @@ def _invoke(exe, session, out, step, ctx, data=None, template=None):
     return val
 
 
-def run(plan:dict, session:str, out:Path, project_name:str) -> dict:
+def run(plan:dict, session:str, out:Path, project_name:str, *,folder=None,manifest=None,external=None) -> dict:
     """Execute in a fresh CLI session after the caller verifies plan and approval.
 
     Writes native.svg and snapshot.json (unwrapped). The caller evaluates
@@ -142,8 +142,13 @@ def run(plan:dict, session:str, out:Path, project_name:str) -> dict:
     exe=shutil.which('lceda-pro')
     _require(exe,'找不到 lceda-pro')
     out=Path(out).resolve()
+    import consent
+    _require(not out.exists() or not any(out.iterdir()),'记录目录必须为空')
+    receipt=consent.write(plan,session,out,project_name,folder,manifest,external)
     out.mkdir(parents=True,exist_ok=True)
     _require(not any(out.iterdir()),'记录目录必须为空，禁止覆盖历史验收记录')
+    with (out/'user-approval.json').open('x',encoding='utf8') as record:
+        json.dump(receipt,record)
     parts=plan['parts']
     wires=plan['wires']
     ctx=dict(title=project_name, layout=plan['name'], size=plan['sheet'], w=plan['width'],

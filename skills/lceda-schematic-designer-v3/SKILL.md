@@ -1,37 +1,20 @@
 ---
 name: lceda-schematic-designer-v3
-description: 立创 EDA 专业版原理图设计、选型、逐脚审核、需求及物料锁定、电源和接口检查、自动分区排版及原生 CLI 绘制回读。可从已确认电路重新排版，支持纯离线验图和旧版工程记录复核。单独 PCB 设计或普通器件问答无需调用。
+description: 立创 EDA 专业版原理图任务。设计或修改电路、选型配脚、复用装配、重排、审核、生成预览及验证写入结果。仅查库、独立复盘、PCB、明确 Web EDA、旧版、插件开发或普通问答请分流。
 ---
 
-# 立创 EDA 原理图设计 V3
+# 立创原理图 V3.1
 
-中文沟通。始终保留原项目和既有基线。复用脚本，模型负责需求和电路判断，程序负责计算、复核、排版与原生调用。使用 Python 3.10+ 标准库，从本目录运行。项目数据写到独立工作目录。查库和实机绘制需要 lceda-pro。
+默认模式二。新设计先列出核心器件候选和取舍，停下等用户选定。主控、传感器、供电芯片、关键接口、显示和蜂鸣器等功能器件由用户选，常规外围由 AI 自主完成。用户已明确型号则核实后沿用。按[分阶段确认](references/v31.md)执行，未回复不推进。禁止代点、代填或伪造确认。
 
-## 本地经验
+新设计依电源树使用 VBUS、+5V、+3.3V、GND。独立域禁止按电压合并。保留旧网。关键能力核对具体型号、手册章节和实现条件。
 
-按照 [本地复盘](references/memory.md) 操作。设计开始时按工程页与拟选料号检索已审核经验，带锁 review 和 plan 后检查 localReminders，每条说明适用性和复查结果。经验只能提示检查，不得覆盖需求、资料、锁或审批。错误时明示记忆不可用。
+用中文。显式指定宿主或技能优先。每阶段只用一个主入口。用本目录下的工具，输出到当前项目的新工作目录（切换目录前先取绝对路径），保留原工程与基线。只读审核不做采集、归档或写入。按本次交付物选择下列步骤，只读相关章节。沿用已确认决定，在授权范围内自主选择方案、分组和布局方法，只澄清影响设计的缺口。
 
-写入后检查 localCase 和原生验证结果。用户说“已手改、复盘、学习这版”时，主动用原生记录与当前同页只读回读或两份快照对比，独立找问题并存入待审假设。不得将用户改图、模型自评、DRC 清零当作批准。仅在本人明确批准对应范围、具体建议及依据后登记，禁止自主批准。
-
-## 按任务进入
-
-- 只看示例时运行 `python -B -X utf8 scripts/board.py demo "新演示目录"`。打开 preview.html 和 review.md。
-- 只做审核时按 [检查与锁定](references/gates.md) 执行 review 或 diff，解释具体位号、实际连线和工况。已有 V2 或 V3 原生记录时用 [实机手册](references/execution.md) 的 verify。全程不改工程。
-- 提供已确认电路时，沿用已确认的选型及接线。用原始材料建立电路锁，之后所有 plan 使用同一外部锁。纯排版仅调整分组、布局与图面文字，不改料或连接。
-- 新设计按以下步骤推进。已有明确决定直接继承，不重复征求同一决定。
-
-## 三个确认阶段
-
-1. 按 [设计流程](references/design.md) 和 [需求格式](references/gates.md) 记录用户原话、供电模式、接口与硬约束。先给出带资料来源的备选、预算和未核实项。选型确认后用 select 锁定料号及库身份，可用尚未配脚的物料表。
-2. 根据 [电路输入](references/input.md) 给出逐脚表与功能分组，无须计算坐标。带选型锁运行 review。查阅 [电气规则与资料](references/electrical.md) 和 [器件身份](references/identity.md)。先解决阻断问题，明确风险及规则未覆盖的条款。电路确认后用 freeze 带原选型锁生成电路锁。若有已确认内容变化，先用 diff 展示旧值、新值、影响及替代方案，经用户明确批准后才可用变更摘要生成新锁。
-3. 带电路锁运行 plan 和 check，检查 [全页与局部](references/quality.md)、review.md 和 check.json。向用户报告选定方案、风险、未验证条件及目标工程。拟写入的版本和目标须在用户授权范围内，按 [实机手册](references/execution.md) 执行 write。只在独立空会话中新建工程。
-
-## 导线与网络标注
-
-先核实各网用途，按 [电路输入](references/input.md) 列全 power 与 ground。同框局部电路优先实体导线，禁止为放标签拆线。跨框按同名网络连接。电源与地分别使用原生 Power、Ground 网络标识，IO 等信号用网络标签。所有方向一致。按 [图面检查](references/quality.md) 在排版后和原生保存重开后复核，错类、混用、孤立或遗漏均不得通过。
-
-## 判断是否完成
-
-- 返回码非零先看错误。布局失败保持用户确认的电路与物料，修分组或几何。禁止为了排版改料、删除需求、重建基线洗掉差异、修改检查结果或越过写入流程。
-- layoutOK 只代表图面和逐脚结构检查。eligible 表示具备申请写入的程序条件。摘要只标识版本，无法证明人工批准。条件装配、缺资料和未覆盖电路要单列。
-- 原生结果以保存重开后的 verification.json 为准。即使 DRC 有警告也追溯库来源，未通过时说明具体类别。软件检查不能证明实物性能。交付工程、图面、需求及电路锁、核查记录和未决项。未请求时不设计 PCB。
+- 示例用 python -B -X utf8 scripts/board.py demo 新目录。只审图用 [review 或 diff](references/gates.md)，历史快照用 [verify](references/execution.md)。示例和只读任务不写工程、不入库。
+- 设计或修改前用 scripts/pilot.py context 功能词 --brief 联查一次，可带 --code 料号或 --page 工程ID 页ID。核对两库状态和 omitted，取用前按需查看完整记录、适用范围和已批准建议。带锁审核检查 localReminders。记录仅供参考，缺失或错误要说明。按需看[本地工具](references/local-tools.md)。
+- 新设计按[选型](references/design.md)、[逐脚电路](references/input.md)、[排版预览](references/quality.md)分别确认。用[锁定流程](references/gates.md)执行 select、review、freeze、plan、check。核对[器件身份](references/identity.md)和[电气约束](references/electrical.md)。未知脚不能填 NC。变更已确认内容先 diff、说明影响并获批准，禁止重建基线掩盖差异。
+- 保留原算法 --classic，新确认的自动方案增加局部候选。按目标自主选择[AI 或混合排版](references/directed-layout.md)，可控制图框、器件锚点、旋转及导线，比较候选。硬约束失败不得静默回退。
+- 纯重排沿用物料和逐脚网络，无锁时先按[锁定流程](references/gates.md)从已确认原件冻结基线。沿用同一外部电路锁，只调分组、几何与文字。失败先修图面。固定框与混合装配见[独立实验](references/fixed-frames.md)，共享 I²C 另看[总线](references/shared-bus.md)。实验不能替代正式签核。
+- 正式写入先核对预览、eligible、锁、授权版本和目标。摘要不能替代授权。按[原生执行](references/execution.md)仅在独立空会话新建。启用归档时只调用一次 [write-v3](references/circuit-library.md)。异常先回读，完整记录只用 finish 补录。检查 localCase，复盘见[经验](references/memory.md)。
+- 交付工程、预览、锁、核查与未决项。区分离线结果和保存重开后的 verification.json，复核网表、图面、库来源及 DRC。软件通过不等于硬件实测。

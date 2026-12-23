@@ -25,6 +25,7 @@ def join(plan):
         group=[w for w in wires if w['frame']==f['id']]
         keep=blockage(plan,f['id']);candidates=[]
         for a,b in combinations(group,2):
+            if 'manual' in (a['role'],b['role']):continue
             if a['n']!=b['n'] or a['flag'] or b['flag'] or owners(a)&owners(b):continue
             for (u,x) in legal_tip(a,pins):
                 for v,y in legal_tip(b,pins):
