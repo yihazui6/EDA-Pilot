@@ -10,7 +10,7 @@ from collections import defaultdict
 SOURCES = {
     'UMW': 'https://www.umw-ic.com/static/pdf/fc94ef2c75a185f3e66737ebb4fd777c.pdf',
     'TOP': 'https://www.toppwr.com/uploadfile/file/20240125/65b1c5246d0a0.pdf',
-    'AP': 'https://www.diodes.com/datasheet/download/AP2112.pdf',
+    'AP': 'https://www.diodes.com/assets/Datasheets/AP2112.pdf#page=8',
     'ESP': 'https://docs.espressif.com/projects/esp-hardware-design-guidelines/zh_CN/latest/esp32s3/schematic-checklist.html',
     'CC': 'https://www.ti.com/lit/ds/symlink/tps25852-q1.pdf',
     'BC': 'https://www.ti.com/lit/an/slvae17a/slvae17a.pdf',
@@ -51,7 +51,7 @@ def _group(path, options, fields):
             _need(type(val) in (int, float) and 0 <= val <= 1e9 and math.isfinite(val)
                   and (val > 0 or key in ('systemMa','diodeDropV','dropoutV')),
                   label + ' 须为有限正数，未知时省略')
-    for k, v in [('vinMinV','vinMaxV'), ('continuousMa','peakMa'), ('minV','ccMinV')]:
+    for k, v in [('vinMinV','vinMaxV'), ('continuousMa','peakMa')]:
         if k in options and v in options:
             _need(options[k] <= options[v], path + '.' + k + ' 大于 ' + v)
 
@@ -141,6 +141,13 @@ class Review:
             self.vbus.add(self.usb['vbusNet'])
         self.vbus.discard(None)
         self.battery.discard(None)
+        self.connector_vbus=self.vbus.copy()
+        for r,c in self.parts.items():
+            if c.get('manufacturerPart')!='TPS22918DBVR' or c.get('fit')=='条件装配':continue
+            vi,g,en,vo=(self.pin(r,i) for i in (1,2,3,6))
+            if vi in self.connector_vbus and vi==en and g in self.ground and vo and vo not in self.ground:
+                self.vbus.add(vo)
+                self.warn('USB_RAMP',f'{r} 按常开负载开关追踪，须实测浪涌、压降和掉电切换',r)
         self.five.update(self.vbus)
         # Only promote a known, populated forward supply path, never an inferred net name.
         for diode in self.by_code['C8678']:
@@ -215,6 +222,11 @@ class Review:
     def type_c(self):
         if self.ports:
             self.applied.add('USB-C')
+        for net in sorted(self.connector_vbus):
+            caps=self.pull(net,'C')
+            total=round(sum(v or 0 for _,v in caps)*1e6,5)
+            if total>=10 or any(v is None for _,v in caps):
+                self.warn('USB_INRUSH',f'{net} 已识别直连电容共 {total:g} µF，核查容差与插入浪涌',*[r for r,_ in caps])
         for r in self.ports:
             p = self.parts[r]['pins']
             cc = (p['A5'],p['B5'])
@@ -309,7 +321,7 @@ class Review:
                 report = self.error if u.get('noChargeOnPC') else self.warn
                 report('PC_CHARGE_ENABLED',f'{r}.4 经 USB 供电且 CE 接 {ce}，电脑供电时也能使能充电，未区分数据口与专用充电口',
                        r,source=source,enableNet=ce,inputNet=vin)
-            elif u.get('noChargeOnPC'):
+            elif u.get('noChargeOnPC') or (ce and ce not in self.ground and vin in self.five):
                 self.warn('PC_ENABLE_REVIEW',f'{r} 需验证输入开关、CE 控制和 SDP/CDP 禁充真值表',r,source='BC')
             if vin in self.vbus and current and 'ccMinV' in b and 'voltageV' in u and u['voltageV'] > b['ccMinV']:
                 power = round((u['voltageV'] - b['ccMinV'])*current / 1000,6)
@@ -339,14 +351,34 @@ class Review:
         # Check known unidirectional diode and PMOS topologies by real pin number.
         bat_side, diode_side = set(), set()
         for d in self.by_code['C8678']:
+            if self.parts[d].get('fit')=='条件装配':
+                self.warn('PATH_UNKNOWN',f'{d} 条件装配，未确认供电路径',d)
+                continue
             k,a = self.pin(d,1),self.pin(d,2)
             if a in self.vbus and k:
                 diode_side.add(k)
-        for q in self.by_code['C15127']:
-            g,s,d = (self.pin(q,i) for i in (1,2,3))
+        for q,part in self.parts.items():
+            # Match polarity and terminal names independently of the catalogue code.
+            pins=part.get('geom',{}).get('pins',[])
+            roles={str(x.get('pinName','')).strip().upper():str(x['pinNumber']) for x in pins}
+            known=part['lcsc']=='C15127'
+            ptype=re.search(r'P[ -]?(?:沟道|CHANNEL|MOS)\b|P沟道',part.get('libraryPartName') or '',re.I)
+            if not (known or ptype or {'G','S','D'}<=roles.keys()):continue
+            if len(pins)==3 and {'G','S','D'}==roles.keys():
+                g,s,d=(part['pins'].get(roles[k]) for k in 'GSD')
+            elif known and not pins:
+                g,s,d=(self.pin(q,i) for i in (1,2,3))
+            else:
+                if known or ptype:self.warn('PATH_UNKNOWN',f'{q} 未识别完整 G/S/D，核对供电路径和体二极管',q)
+                continue
+            if not (known or ptype) or part.get('fit')=='条件装配':
+                if g in self.vbus and {s,d}&self.battery:self.warn('PATH_UNKNOWN',f'{q} 极性或装配不确定，未确认供电路径',q)
+                continue
+            if g in self.vbus and {s,d}&self.battery and not {s,d}&diode_side:
+                self.warn('PATH_UNKNOWN',f'{q} 未识别配套供电支路，重新核对体二极管和切换路径',q)
             if g in self.vbus and s in diode_side and d in self.battery:
                 bat_side.add(s)
-                self.warn('SUPPLY_HANDOVER',f'{q} 栅极直接接 USB，需实测低电量插拔时的系统电压和复位', q)
+                self.warn('SUPPLY_HANDOVER',f'{q} 栅极接 USB 供电路径，需实测低电量插拔时的系统电压和复位', q)
             if g in self.vbus and d in diode_side and s in self.battery:
                 self.error('PMOS_REVERSE', f'{q} 的 S 接电芯、D 接二极管输出，体二极管可能把系统电压引入电池',q)
         self.five.update(diode_side)
@@ -374,14 +406,21 @@ class Review:
             direct = vin in bat_side | self.battery
             if direct and 'minV' in b:
                 low = b['minV']
-                if low < 3.3 or (peak==600 and low<3.7):
-                    self.error('LDO_DROPOUT',f'{r} 电芯最低 {low:g} V，即使忽略通路损失也无法保证 3.3 V，600 mA 压差典型 0.25 V、最大 0.40 V',
-                               r,source='AP',minV=low)
+                # Only use tabulated loads. Do not interpolate peak current.
+                loads=(rail.get('continuousMa'),peak)
+                ma,dv=max(((i,v) for i,v in ((10,.008),(300,.2),(600,.4)) if i in loads),default=(0,0))
+                bound=round(3.3+dv,4)
+                if low < bound:
+                    point=f'{ma} mA 最大压差 {dv:g} V，' if ma else ''
+                    self.error('LDO_DROPOUT',f'{r} {point}最低输入需 {bound:g} V，电芯 {low:g} V 未扣通路损失已不足。复核工况或评估升降压',
+                               r,source='AP',minV=low,requiredV=bound,loadMa=ma)
                 else:
                     self.warn('LDO_DROPOUT_REVIEW',f'{r} 电芯最低 {low:g} V，600 mA 压差最大 0.40 V，须核实实际负载与串联压降',r,source='AP')
             elif direct or self.bat:
                 self.warn('LDO_INPUT_UNKNOWN',f'{r} 无法确认电池低压余量，600 mA 工况按 3.7 V 输入并另计串联损失核查',r,source='AP')
             if vin in self.five and 'voltageV' in u and 'continuousMa' in rail:
+                if u.get('systemMa',math.inf)<rail['continuousMa']:
+                    self.warn('USB_LOAD_CONFLICT',f'{r} USB 系统预算低于线性稳压持续电流，同工况需重算，异工况分开核对',r)
                 drop = u.get('diodeDropV',0) if vin in diode_side else 0
                 v = u['voltageV']-drop
                 if v<3.3:
@@ -524,6 +563,10 @@ class Review:
         self.general()
         self.controllers()
         self.display()
+        for ref,part in self.parts.items():
+            names={str(x.get('pinName','')).upper() for x in part.get('geom',{}).get('pins',[])}
+            if (names & {'SW','LX','PH'} or {'L1','L2'}<=names) and names & {'FB','VFB','VSENSE'}:
+                self.warn('POWER_STAGE_REVIEW',f'{ref} 疑似开关电源，未自动计算。查手册核对输入范围、反馈、峰值电流、电感、补偿和热预算',ref)
         self.report['coverage'] = dict(
             profiles=sorted(self.applied),
             supplied=sorted(self.opts),

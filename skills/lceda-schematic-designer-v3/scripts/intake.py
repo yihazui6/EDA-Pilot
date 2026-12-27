@@ -245,10 +245,13 @@ def _identity_report(components,parts):
         # hide a conflicting electrical value.
         quantities={t:_nominal(ref,t) for t in (c['value'],spec.get('value')) if t}
         nums={v for v in quantities.values() if v is not None}
-        actual=_nominal(ref,c['libraryValue'])
+        raw=c['libraryValue']
+        if not raw and c['metadataSource']=='official' and ref.upper().startswith('L'):
+            raw=c.get('libraryPartName','')
+        actual=_nominal(ref,raw)
         if len(nums)>1 or (actual is not None and nums and actual not in nums):
             note('errors','VALUE_MISMATCH',
-                 f'{ref} {c["lcsc"]} 标注和电路值 {list(quantities)} 与库值 {c["libraryValue"] or "未提供"} 存在冲突',[ref])
+                 f'{ref} {c["lcsc"]} 标注和电路值 {list(quantities)} 与库值 {raw or "未提供"} 存在冲突',[ref])
         elif nums and actual is not None:
             groups['matched'].append(ref)
         elif c['metadataSource']!='legacy':

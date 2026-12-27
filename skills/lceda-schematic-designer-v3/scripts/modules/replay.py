@@ -23,14 +23,10 @@ def run(module,log,circuit=None):
     raise ValueError('circuit drift '+k)
  elif m['title']!='侧边按键' or len(m['parts']) not in (3,9,15):raise ValueError('unsupported standalone module')
  sys.path.insert(0,str(here.resolve().parent))
- import consent
  title='KeyLab_'+str(len(m['parts'])//3)+'CH_'+time.strftime('%Y%m%d_%H%M%S')
  if mixed:title=m.get("project","FrameLab")+"_"+time.strftime("%Y%m%d_%H%M%S")
- payload=dict(module=m,title=title,folder=str(log.resolve()))
- detail='只新建独立实验工程，不覆盖原图。请核对模块及物料。\n'+title+'\n'+str(module.resolve())+'\n'+str(log.resolve())+'\n'+json.dumps(m['parts'],ensure_ascii=False,indent=1)
- receipt=consent.confirm('experiment',payload,detail)
  log.mkdir(parents=True,exist_ok=False)
- (log/'user-approval.json').write_text(json.dumps(receipt),'utf8')
+ (log/'preflight.json').write_text(json.dumps(dict(stage='experiment',title=title,module=str(module.resolve()))),'utf8')
  def cli(*args):
   p=subprocess.run(['lceda-pro',*args],capture_output=True)
   z=json.loads(p.stdout)

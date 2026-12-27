@@ -26,25 +26,17 @@ class Guards(unittest.TestCase):
         self.cli('freeze',DOC,b,*cases.CACHE,'--lock',a)
         return a,b
 
-    def test_missing_or_cancel(self):
-        a=self.job/'selection'
-        self.cli('select',DOC,a,*REQ,expected=1)
-        with patch.object(consent,'human',return_value=False),patch.object(sys,'argv',
-                list(map(str,['board','select',DOC,a,*REQ,'--confirm-window']))):
-            with self.assertRaisesRegex(ValueError,'未获'):board.main()
-        self.assertFalse(a.exists())
+    def test_legacy_flag(self):
+        path=self.job/'selected'
+        self.cli('select',DOC,path,*REQ,'--confirm-window')
+        self.assertNotIn('confirmation',board.read(path))
 
-    def test_receipt(self):
-        a,b=self.chain()
+    def test_integrity(self):
+        _,b=self.chain()
         lock=board.read(b)
-        with patch.object(consent,'log_dir',return_value=self.job/'approvals'):
-            self.assertEqual(consent.verify_lock(lock),'core')
-            forged=copy.deepcopy(lock)
-            forged['confirmation']['decision']['record']='0'*64
-            with self.assertRaises(ValueError):consent.verify_lock(forged)
-            old=board.read(a)['confirmation']['decision']['id']
-            (consent.log_dir()/(old+'.json')).write_text('{}',encoding='utf8')
-            with self.assertRaises((ValueError,KeyError)):consent.verify_lock(lock)
+        consent.verify_lock(lock)
+        lock['body']['requirements']['summary'].append('changed')
+        with self.assertRaises(ValueError):consent.verify_lock(lock)
 
     def test_write(self):
         _,b=self.chain()
@@ -52,19 +44,17 @@ class Guards(unittest.TestCase):
         result=self.cli('plan',DOC,path,*cases.CACHE,'--lock',b)
         plan=board.load_checked(path,result['review'],b)
         self.assertTrue(board.read(path/'check.json')['optimized'])
-        self.cli('write',path,self.job/'no-write','--session','offline00','--name',plan['name'],
-                 '--approved',result['review'],'--lock',b,expected=1)
+        self.assertFalse(result['approvalRequired'])
         args=(plan,'offline00',self.job/'no-write',plan['name'],path,result['review'],b)
-        with patch.object(consent,'log_dir',return_value=self.job/'approvals'),patch.object(consent,'human') as ui:
-            ui.return_value=False
-            with self.assertRaisesRegex(ValueError,'未获'):consent.write(*args)
-            ui.return_value=True
+        for _ in range(2):
             self.assertEqual(consent.write(*args)['stage'],'write')
-            def drift(*unused):
-                (path/'preview.html').write_text('changed',encoding='utf8')
-                return True
-            ui.side_effect=drift
-            with self.assertRaises(ValueError):consent.write(*args)
+        with patch.object(board.native,'run',side_effect=RuntimeError('offline')) as run, patch.object(
+                sys,'argv',list(map(str,['board','write',path,args[2],'--session',args[1],
+                '--name',args[3],'--approved',args[5],'--lock',b]))):
+            with self.assertRaisesRegex(RuntimeError,'offline'):board.main()
+            run.assert_called_once()
+        (path/'preview.html').write_text('changed',encoding='utf8')
+        with self.assertRaises(ValueError):consent.write(*args)
         self.assertFalse(args[2].exists())
 
     def test_change(self):
@@ -74,31 +64,102 @@ class Guards(unittest.TestCase):
         body['requirements']['summary'].append('新约束')
         with self.assertRaises(ValueError):contract.freeze(body,old)
         changed=contract.freeze(body,old,'新约束',contract.ticket(old,body))
-        with patch.object(consent,'log_dir',return_value=self.job/'approvals'),patch.object(consent,'human',return_value=False) as ui:
-            with self.assertRaises(ValueError):consent.authorize_lock(changed,old,'all')
-            with self.assertRaises(ValueError):consent.authorize_lock(changed,old,None)
-            self.assertEqual(ui.call_args.args[0],'change')
-            ui.return_value=True
-            consent.authorize_lock(changed,old,None)
-            self.assertEqual(consent.verify_lock(changed),'core')
-            changed['confirmation']['change']['record']=''
-            with self.assertRaises(ValueError):consent.verify_lock(changed)
+        consent.verify_lock(changed)
+        self.assertTrue(changed['changes'])
 
     def test_direct_freeze(self):
         _,b=self.chain()
-        lock=contract.freeze(board.read(b)['body'])
-        with self.assertRaises(ValueError):consent.verify_lock(lock)
-        with patch.object(consent,'log_dir',return_value=self.job/'approvals'),patch.object(consent,'human',return_value=True) as ui:
-            consent.authorize_lock(lock,None,'recommend')
-            self.assertEqual([call.args[0] for call in ui.call_args_list],['selection','circuit'])
-            self.assertEqual(consent.verify_lock(lock),'recommend')
+        consent.verify_lock(contract.freeze(board.read(b)['body']))
 
     def test_alias(self):
         a=self.job/'old'
         self.cli('freeze',cases.DOC,a,*cases.CACHE,'--requirements',DATA/'requirements.json')
         lock=board.read(a)
-        self.assertEqual(lock['confirmation']['legacy']['stage'],'legacy')
+        self.assertIn('V3V3',consent.verify_lock(lock)['legacyNames'])
         self.assertIn('V3V3',lock['body']['power'])
+
+    def test_power_provenance(self):
+        _,b=self.chain()
+        old=board.read(b)
+        body=copy.deepcopy(old['body'])
+        req=body['requirements']
+        req['electrical']={'battery':{'minV':3.4,'ccMinV':3.0}}
+        contract.requirements(req)
+        args=body,old,'分开充电与系统工况',contract.ticket(old,body)
+        with self.assertRaisesRegex(ValueError,'变更须记录'):contract.freeze(*args)
+        req['sources']={'battery.'+k:dict(kind='assumption',value=v,basis='工况敏感性分析')
+                        for k,v in req['electrical']['battery'].items()}
+        contract.requirements(req)
+        contract.freeze(body,old,args[2],contract.ticket(old,body))
+        req['sources']['battery.minV']['value']=3.7
+        with self.assertRaisesRegex(ValueError,'不匹配'):contract.requirements(req)
+
+    def test_power_coverage(self):
+        import electrical
+        c=dict(pins={'1':'OUT','2':'FB'},lcsc='unknown',
+               geom=dict(pins=[dict(pinNumber='1',pinName='SW'),dict(pinNumber='2',pinName='FB')]))
+        result=electrical.evaluate(dict(components={'U1':c}),{})
+        self.assertIn('POWER_STAGE_REVIEW',[i['code'] for i in result['warnings']])
+        with self.assertRaises(ValueError):electrical.validate({'rail':dict(continuousMa=3,peakMa=2)})
+
+    def test_evidence_text_not_verified(self):
+        r=contract.assertions(dict(components={}),{'manual':{'背光':'未提供手册'}})
+        self.assertEqual(r['warnings'][0]['code'],'MANUAL_REVIEW')
+        self.assertFalse(r['checks'])
+
+    def test_trial_rechecks_without_overwrite(self):
+        _,lock=self.chain()
+        before=self.job/'base'
+        self.cli('plan',DOC,before,*cases.CACHE,'--lock',lock)
+        old=board.sha(before/'manifest.json')
+        req=board.read(before/'requirements.json')
+        changed=self.job/'trial.json'
+        dest=self.job/'candidate'
+        args=['repair',before,DOC,dest,'--requirements',changed,*cases.CACHE,'--reason','测试手册依据']
+        board.save(changed,req)
+        self.assertIn('无变更',self.cli(*args,expected=1)['error'])
+        req.setdefault('manual',{})['test']='假设待核'
+        board.save(changed,req)
+        self.assertTrue(self.cli(*args,expected=1)['needsReview'])
+        log=board.read(dest/'delta.json')
+        self.assertTrue(any('假设待核' in row['message'] for row in log['issues']))
+        self.assertTrue(log['changedRequirements'])
+        self.assertIn('保留原版',log['decision'])
+        self.assertEqual(log['before'],old)
+        self.cli(*args,expected=1)
+        self.assertEqual(board.sha(before/'manifest.json'),old)
+
+    def test_autofix_locked_pins_only(self):
+        doc=board.read(DOC)
+        doc['components']['SW1']['pins']['1']='KEY_NEXT'
+        wrong,lock,before,dest=[self.job/n for n in ('bad.json','lock','before','fixed')]
+        board.save(wrong,doc)
+        self.cli('freeze',wrong,lock,*REQ)
+        self.cli('plan',wrong,before,*cases.CACHE,'--lock',lock,expected=1)
+        digest=board.sha(before/'manifest.json')
+        result=self.cli('autofix',before,dest,*cases.CACHE)
+        self.assertIn('逐脚要求复测通过',result['decision'])
+        after=dest/'trial/plan'
+        self.assertEqual(board.read(after/'circuit.json'),board.read(DOC))
+        self.assertEqual(board.read(after/'requirements.json'),board.read(before/'requirements.json'))
+        self.assertEqual(board.sha(before/'manifest.json'),digest)
+        again=self.job/'again'
+        self.cli('autofix',after,again,*cases.CACHE)
+        self.assertFalse((again/'trial').exists())
+        self.cli('autofix',before,dest,*cases.CACHE,expected=1)
+
+    def test_continuous_dropout_and_inrush(self):
+        import electrical
+        parts={'U3':dict(lcsc='C51118',pins={'1':'BAT','2':'GND','3':'BAT','4':None,'5':'OUT'}),
+               'C1':dict(lcsc='test',pins={'1':'USB','2':'GND'},value='22uF')}
+        for voltage,expected in [(3.4,True),(3.6,False)]:
+            r=electrical.Review(dict(components=parts),dict(battery=dict(minV=voltage),
+                 usb=dict(vbusNet='USB'),rail=dict(continuousMa=300,peakMa=500)))
+            r.battery.add('BAT')
+            r.supply()
+            r.type_c()
+            self.assertEqual(any(x['code']=='LDO_DROPOUT' for x in r.report['errors']),expected)
+            self.assertTrue(any(x['code']=='USB_INRUSH' for x in r.report['warnings']))
 
     def test_domain(self):
         body=dict(stage='circuit',requirements=dict(summary=[],powerRoles=design_policy.ROLES.copy()),

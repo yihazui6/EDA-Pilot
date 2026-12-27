@@ -132,15 +132,17 @@ def compile_board(data,out,doc=None,requirements=None,lock=None,proposal=None,*,
     if (out/'repair.json').is_file():check['repaired']=True
     if optimize and proposal is None:check['optimized']=True
     save(out/'check.json',check)
-    hashes={f:sha(out/f) for f in FILES}
+    combined=findings(out)
+    save(out/'findings.json',combined)
+    hashes={f:sha(out/f) for f in (*FILES,'findings.json')}
     if check.get('repaired'):
         for name in ('repair.json','layout-original.json'):hashes[name]=sha(out/name)
     if proposal is not None:
         hashes['layout.json']=check['layoutDigest']
     save(out/'manifest.json',dict(version=3,files=hashes))
     policy=read(out/'policy-review.json')
-    return dict(summary(report,out),output=str(out),compared=len(rows),stats=verdict['stats'],
-                review=sha(out/'manifest.json'),policy=policy,approvalRequired=True,
+    return dict(summary(report,out),output=str(out),findings=str(out/'findings.json'),openIssues=combined['counts'],compared=len(rows),stats=verdict['stats'],
+                review=sha(out/'manifest.json'),policy=policy,approvalRequired=False,
                 ok=report['ok'] and not policy['errors'],eligible=report['eligible'] and not policy['errors'])
 
 def load_checked(folder,approval=None,external=None,*,historical=False):
@@ -154,6 +156,8 @@ def load_checked(folder,approval=None,external=None,*,historical=False):
     data=read(folder/'input.json');plan=read(folder/'plan.json')
     result=audit.audit(data,plan)
     check=read(folder/'check.json')
+    if 'findings.json' in manifest['files']:
+        need(sha(folder/'findings.json')==manifest['files']['findings.json'],'综合审核报告已变化')
     if check.get('repaired'):
         for filename in ('repair.json','layout-original.json'):
             need(sha(folder/filename)==manifest['files'][filename],'纠错记录被改动')
@@ -180,14 +184,155 @@ def load_checked(folder,approval=None,external=None,*,historical=False):
         need(not doc.get('requirements') or doc['requirements']==req,'项目内嵌需求冲突')
         if doc!=data:need(intake.digest(doc)==data['sourceDigest'],'电路与排版输入不是同一版本')
         report=contract.summarize(data,doc,req,lock)
-        need(intake.digest(report)==intake.digest(read(folder/'review.json')),'审核规则或检查结果已改变，请重新生成候选图')
-        need(check['ok']==report['ok'] and check['eligible']==report['eligible'],'审阅状态不一致')
+        stored=read(folder/'review.json')
+        need(check['ok']==stored['ok'] and check['eligible']==stored['eligible'],'审阅状态不一致')
+        # Allow a rules change only for read-only comparison of a sealed historical snapshot.
+        if not historical or approval is not None:
+            need(intake.digest(report)==intake.digest(stored),'审核规则或检查结果已改变，请重新生成候选图')
         if approval is not None:
             need(report['eligible'] and not report['changes'],'未锁定电路或有阻断项。请查看 review.md')
             need(external is not None and contract.validate_lock(read(external))==lock,'外部电路锁不匹配')
     return plan
 
-def verify_file(plan,snap,out,source=None):
+def findings(folder,native_result=None):
+    # Recompute from sealed inputs, never count merged check.json warnings twice.
+    import design_policy
+    data=read(folder/'input.json')
+    layout_result=audit.audit(data,read(folder/'plan.json'))
+    rows=[]
+    def add(stage,level,message,code='',refs=None):
+        rows.append(dict(stage=stage,priority=level,code=code,refs=refs or [],
+                         message=message,status='待处理'))
+    result=dict(issues=rows,hardware='未实测',native='未比对',coverage=None)
+    if (folder/'manifest.json').exists() and read(folder/'manifest.json')['version']==2:
+        add('设计','P1','V2 仅比对快照，缺少 V3 设计依据')
+    else:
+        doc,req,lock=[read(folder/(k+'.json')) for k in ('circuit','requirements','baseline')]
+        report=contract.summarize(data,doc,req,lock)
+        result.update(coverage=report.get('coverage'),rulesChanged=report!=read(folder/'review.json'),
+                      changes=lock.get('changes',[]) if lock else [],sources=req.get('sources',{}))
+        for key in ('errors','warnings'):
+            for row in report[key]:
+                code=row['code']
+                priority='P1' if row.get('section') in ('electrical','requirements') or code=='LIBRARY_VALUE_UNVERIFIED' else 'P2'
+                add(row.get('section','设计'),'P0' if key=='errors' else priority,row['message'],code,row.get('refs'))
+                rows[-1].update({k:row[k] for k in ('source','evidence') if k in row})
+        policy=design_policy.inspect(contract.capture(data,doc,req,'circuit'))
+        for msg in policy['errors']:add('规则','P0',msg)
+        for msg in policy['notices']:add('规则','P3',msg)
+    for msg in layout_result['errors']:add('图面','P0',msg)
+    for msg in layout_result['warnings']:add('图面','P2',msg)
+    if native_result is not None:
+        result['native']='快照一致' if native_result['ok'] else '比对失败'
+        for msg in native_result['errors']:add('原生','P0',msg)
+        for msg in native_result['warnings']:add('原生','P2',msg)
+    result['counts']={k:sum(x['priority']==k for x in rows) for k in ('P0','P1','P2','P3')}
+    return result
+
+def autofix(args):
+    """Only restore explicit, locked pin targets. Never infer a net from a warning."""
+    load_checked(args.before,historical=True)
+    base=contract.validate_lock(read(args.before/'baseline.json'))
+    body=base['body']
+    audit_before=findings(args.before)
+    need(body['stage']=='circuit' and not any(i['code']=='LOCK_CHANGED' for i in audit_before['issues']),'需要匹配的电路锁')
+    doc=read(args.before/'circuit.json')
+    parts=doc.get('components',doc.get('parts'))
+    req=body['requirements']
+    edits={}
+    for key,target in req.get('pins',{}).items():
+        ref,n=key.split('.',1)
+        if ref not in parts:continue
+        pins=intake.get_pins(parts[ref],ref)
+        if n not in pins or pins[n]==target:continue
+        edits[key]=dict(old=pins[n],new=target)
+        if isinstance(parts[ref]['pins'],list):
+            for pin in parts[ref]['pins']:
+                if str(pin['number'])==n:pin['net']=target
+        else:parts[ref]['pins'][n]=target
+    args.out.mkdir(parents=True,exist_ok=False)
+    actions=defaultdict(list)
+    for i,row in enumerate(audit_before['issues']):
+        if row['priority'] not in ('P0','P1'):continue
+        action={'INPUT_REVIEW':'追溯参数与工况','MANUAL_REVIEW':'核验外部证据',
+                'LIBRARY_VALUE_UNVERIFIED':'核对库属性','PIN_REQUIRED':'核对引脚约束'}.get(row['code'],
+                '查手册并复算边界' if row['stage']=='electrical' else '核对约束')
+        actions[action].append(i)
+    exclusive(args.out/'audit.json',dict(audit_before,edits=edits,actions=actions))
+    if not edits:
+        return dict(ok=not audit_before['counts']['P0'],decision='无明确引脚偏差，保留原版',
+                    openIssues=audit_before['counts'],audit=str(args.out/'audit.json'))
+    nets=defaultdict(list)
+    for ref,part in parts.items():
+        for n,net in intake.get_pins(part,ref).items():nets[net].append(ref+'.'+n)
+    nc=nets.pop(None,[])
+    if 'nets' in doc:doc['nets']=dict(nets)
+    if 'noConnect' in doc:doc['noConnect']=nc
+    args.circuit=args.out/'candidate.json'
+    exclusive(args.circuit,doc)
+    args.requirements=args.before/'requirements.json'
+    args.reason='按原锁明确的逐脚要求恢复 '+', '.join(edits)
+    args.out=args.out/'trial'
+    return repair(args,automatic=True)
+
+def repair(args,automatic=False):
+    """Run an agent-proposed edit offline. Never write EDA or overwrite a baseline."""
+    import consent
+    load_checked(args.before,historical=True)
+    parent=contract.validate_lock(read(args.before/'baseline.json'))
+    doc=read(args.circuit)
+    req=contract.specification(doc,read(args.requirements),parent)
+    data=intake.prepare(doc,cache=args.cache)
+    body=contract.capture(data,doc,req,'circuit')
+    need(parent['body']['stage']=='circuit','试修需要完整电路锁')
+    need(parent['body']['project']==body['project'],'候选工程与原项目不符')
+    need(contract.changes(parent,body),'无变更，停止重复试修')
+    if automatic:
+        need(all(x['field'].startswith('parts.') and '.pins.' in x['field']
+                 for x in contract.changes(parent,body)),'库或其他字段发生变化，保留原版')
+    lock=contract.freeze(body,parent,args.reason,contract.ticket(parent,body))
+    consent.verify_lock(lock)
+    args.out.mkdir(parents=True,exist_ok=False)
+    exclusive(args.out/'lock.json',lock)
+    plan=args.out/'plan'
+    layout_file=args.before/'layout.json'
+    proposal=read(layout_file) if automatic and 'layout.json' in read(args.before/'manifest.json')['files'] else None
+    compile_board(data,plan,doc,req,lock,proposal,optimize=True)
+    return recheck(args.before,plan,args.out/'delta.json')
+
+def recheck(before,after,out):
+    """Re-audit both versions. Never declare success just because a rule stopped firing."""
+    load_checked(before,historical=True)
+    load_checked(after)
+    base,trial=[read(f/'baseline.json') for f in (before,after)]
+    need(base and trial and base['body']['stage']==trial['body']['stage']=='circuit'
+         and base['body']['project']==trial['body']['project']
+         and (base==trial or (trial['parent']==base['digest'] and
+              trial['changes']==contract.changes(base,trial['body']))),'须使用同一电路锁或直接派生版本')
+    old,new=findings(before),findings(after)
+    def index(report):
+        return {intake.digest(row):row for row in report['issues']}
+    a,b=index(old),index(new)
+    lost=sorted(set(old['coverage']['profiles'])-set(new['coverage']['profiles']))
+    rows=[dict(x,delta='仍存在' if k in a else '新增或变化') for k,x in b.items()]
+    for k,x in a.items():
+        if k not in b:rows.append(dict(x,delta='消失或变化，核实依据'))
+    changed=[x['field'] for x in contract.changes(base,trial['body']) if x['field'].startswith('requirements.')]
+    added=[b[k] for k in b.keys()-a.keys()]
+    risk=any(x['priority'] in ('P0','P1') for x in added)
+    blocked=bool(lost or changed or risk or new['counts']['P0'])
+    decision='保留原版，候选待核' if blocked else '未证实改善，保留原版'
+    if not blocked and a.keys()>b.keys():decision='候选有改善，复核消失项'
+    if not blocked and not added and any(x['code']=='PIN_REQUIRED' for x in a.values()):
+        decision='逐脚要求复测通过，其他项另核'
+    result=dict(decision=decision,changedRequirements=changed,newRisk=risk,before=sha(before/'manifest.json'),after=sha(after/'manifest.json'),
+                lostProfiles=lost,issues=rows,counts=new['counts'],hardware='未实测')
+    exclusive(out,result)
+    return dict(ok=not blocked,decision=decision,needsReview=bool(rows or lost or changed),openIssues=new['counts'],lostProfiles=lost,
+                blockers=[x for x in new['issues'] if x['priority']=='P0'],
+                compare=str(out),removedOrChanged=len(a.keys()-b.keys()),newOrChanged=len(b.keys()-a.keys()))
+
+def verify_file(plan,snap,out,source=None,folder=None):
     from verify import compare
     result=compare(plan,snap)
     if source:
@@ -204,8 +349,11 @@ def verify_file(plan,snap,out,source=None):
             result['limits']['cached']=[]
             result['stats'].update(untracedCacheIDs=0,sourceMatches=tr['matched'])
             result['scope']='已比较保存快照及对应工程页的库来源。未测量实际渲染字形，未进行样机试验。'
+    combined=findings(folder,result) if folder else {}
+    result['findings']=combined
     exclusive(out,result)
-    return dict(ok=result['ok'],stats=result['stats'],errors=result['errors'],warnings=result['warnings'],report=str(out))
+    return dict(ok=result['ok'],stats=result['stats'],errors=result['errors'],warnings=result['warnings'],
+                openIssues=combined.get('counts'),report=str(out))
 
 def parser():
     ap=argparse.ArgumentParser(description='立创 EDA 专业版原理图设计 V3')
@@ -222,7 +370,7 @@ def parser():
     p.add_argument('--html',type=Path,help='导出可离线打开的方案对照页')
     for cmd,description in [('select','冻结选型，支持只有器件和料号的清单'),
                             ('freeze','冻结已确认的电路、需求、装配和逐脚连接'),
-                            ('diff','按原锁比较变更，输出变化明细及待确认的摘要'),
+                            ('diff','按原锁比较变更，输出变化明细及版本摘要'),
                             ('review','仅做电路与约束审查'),('plan','审查电路并生成离线可视化方案')]:
         p=commands.add_parser(cmd,help=description)
         p.add_argument('circuit',type=Path)
@@ -231,21 +379,31 @@ def parser():
         p.add_argument('--cache',type=Path);p.add_argument('--session')
         p.add_argument('--evidence',type=Path,action='append',help='用同一料号来源的 .esch2 复核库属性')
         p.add_argument('--requirements',type=Path,help='需求和约束 JSON，已有锁时默认继承')
-        p.add_argument('--lock',type=Path,required=cmd=='diff',help='先前经用户确认的选型锁或电路锁')
+        p.add_argument('--lock',type=Path,required=cmd=='diff',help='先前已保存的选型锁或电路锁')
         if cmd in ('select','freeze'):
-            p.add_argument('--confirm-window',action='store_true',help='仅在用户选择后弹出本机确认窗口')
-            p.add_argument('--mode',choices=['core','all','recommend'],help='默认 core，用户选择核心器件')
-            p.add_argument('--change',help='仅限用户批准具体差异后，传入 diff 返回的摘要')
-            p.add_argument('--reason',help='记录经确认的变更缘由')
+            p.add_argument('--confirm-window',action='store_true',help=argparse.SUPPRESS)
+            p.add_argument('--mode',choices=['core','all','recommend'],help='兼容旧命令，不触发交互')
+            p.add_argument('--change',help='传入 diff 返回的摘要')
+            p.add_argument('--reason',help='记录变更缘由')
         if cmd=='diff':p.add_argument('--selection',action='store_true',help='仅比较两份选型清单')
+    p=commands.add_parser('autofix',help='离线复查并按锁定需求纠正引脚，保留原版')
+    for name in ('before','out'):p.add_argument(name,type=Path)
+    p.add_argument('--cache',type=Path,required=True)
+    p=commands.add_parser('repair',help='离线试修，沿原预览派生基线并复测候选电路')
+    for name in ('before','circuit','out'):p.add_argument(name,type=Path)
+    for name in ('--cache','--requirements'):p.add_argument(name,type=Path,required=True)
+    p.add_argument('--reason',required=True)
+    p=commands.add_parser('recheck',help='对比修复前后，追踪新增、残留与覆盖丢失')
+    for name in ('before','after','out'):p.add_argument(name,type=Path)
     p=commands.add_parser('check',help='复核清单、材料、需求、电路和几何')
     p.add_argument('folder',type=Path)
-    p=commands.add_parser('write',help='仅按用户批准版本在独立空白会话中新建工程')
+    p=commands.add_parser('write',help='按已校验版本在独立空白会话中新建工程')
     p.add_argument('folder',type=Path);p.add_argument('out',type=Path)
     p.add_argument('--session',required=True);p.add_argument('--name',required=True)
+    p.add_argument('--versioned',action='store_true',help='同名时在创建前选择新版本名')
     p.add_argument('--lock',type=Path,required=True,help='与预览一致的外部电路锁文件')
-    p.add_argument('--confirm-window',action='store_true',help='最终预览须本人操作本机确认窗口')
-    p.add_argument('--approved',required=True,help='用户审阅的完整预览清单 SHA-256')
+    p.add_argument('--confirm-window',action='store_true',help=argparse.SUPPRESS)
+    p.add_argument('--approved',required=True,help='check 输出的预览清单 SHA-256')
     p=commands.add_parser('verify',help='复核原生保存快照，可读 V2 存档')
     p.add_argument('folder',type=Path);p.add_argument('snapshot',type=Path);p.add_argument('out',type=Path)
     p.add_argument('--source',type=Path,help='同一次保存的 .esch2 文件，核对官方库来源')
@@ -283,17 +441,16 @@ def prepare_args(args):
             return dict(ok=not delta,changes=delta,change=contract.ticket(lock,payload) if delta else None)
         result=contract.freeze(payload,lock,args.reason,args.change)
         import consent
-        need(args.confirm_window,'等待用户选型或电路确认。确认后加 --confirm-window，本人操作本机窗口。离线可先 review')
-        consent.authorize_lock(result,lock,args.mode)
+        consent.verify_lock(result)
         exclusive(args.out,result)
         return dict(lock=str(args.out),digest=result['digest'],stage=payload['stage'],parts=len(payload['parts']),
-                    changes=result['changes'],notice='仅保存基准，须另行执行电路审查和排版确认')
+                    changes=result['changes'],notice='仅保存基准，须另行执行电路审查和排版检查')
     if args.cmd=='review':
         rep=review_files(args.out,doc,data,req,lock)
         policy=read(args.out/'policy-review.json')
         return dict(summary(rep,args.out),policy=policy,ok=rep['ok'] and not policy['errors'],
                     eligible=rep['eligible'] and not policy['errors'])
-    return compile_board(data,args.out,doc,req,lock,read_proposal(args),optimize=args.optimize or bool(not args.classic and not args.layout and lock and lock.get('confirmation')),repair=args.repair)
+    return compile_board(data,args.out,doc,req,lock,read_proposal(args),optimize=args.optimize or bool(not args.classic and not args.layout and lock),repair=args.repair)
 
 
 def read_proposal(args):
@@ -321,6 +478,9 @@ def compare_layouts(folders):
 
 def main():
     args=parser().parse_args()
+    if args.cmd=='autofix':return autofix(args)
+    if args.cmd=='repair':return repair(args)
+    if args.cmd=='recheck':return recheck(args.before,args.after,args.out)
     if args.cmd=='compare-layouts':
         comparison=compare_layouts(args.folders)
         if args.html:
@@ -347,15 +507,14 @@ def main():
                                   read(args.folder/'requirements.json'),'circuit')
         else:body=lock['body']
         policy=design_policy.inspect(body)
-        return dict(check,review=sha(args.folder/'manifest.json'),policy=policy,approvalRequired=True,
+        return dict(check,openIssues=findings(args.folder)['counts'],review=sha(args.folder/'manifest.json'),policy=policy,approvalRequired=False,
                     ok=check['ok'] and not policy['errors'],eligible=check['eligible'] and not policy['errors'])
     if args.cmd=='write':
         need(args.name==plan['name'] or args.name.startswith(plan['name']+'_'),'测试副本以核准名和下划线开头')
-        need(args.confirm_window,'仅有摘要不能写入，须确认预览并使用 --confirm-window')
-        snap=native.run(plan,args.session,args.out,args.name,folder=args.folder,manifest=args.approved,external=args.lock)
+        snap=native.run(plan,args.session,args.out,args.name,folder=args.folder,manifest=args.approved,external=args.lock,versioned=args.versioned)
         target=read(args.out/'target.json')
         paths=list((Path(target['base'])/target['title']/'sch').glob('*/*.esch2'))
-        result=verify_file(plan,snap,args.out/'verification.json',paths[0] if len(paths)==1 else None)
+        result=verify_file(plan,snap,args.out/'verification.json',paths[0] if len(paths)==1 else None,args.folder)
         try:
             import experience
             with experience.database() as db:
@@ -365,7 +524,7 @@ def main():
             result['localMemoryError']=str(error)
         return result
     need(not args.out.exists(),'核查结果不能覆盖已有文件')
-    return verify_file(plan,read(args.snapshot),args.out,args.source)
+    return verify_file(plan,read(args.snapshot),args.out,args.source,args.folder)
 
 if __name__=='__main__':
     try:

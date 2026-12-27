@@ -29,4 +29,4 @@
 
 ## V3.1
 
-[分阶段确认与电源规范](../skills/lceda-schematic-designer-v3/references/v31.md)默认由用户选核心器件，AI 配外围。正式操作使用本机 Python Tk 窗口，离线回归用 python -B -X utf8 tests/v31.py。测试替身只用于临时目录，禁止模拟批准真实工程。
+[自动绘制与电源规范](../skills/lceda-schematic-designer-v3/references/v31.md)按任务范围连续执行，保留版本和电气检查。离线回归用 python -B -X utf8 tests/v31.py。

@@ -19,9 +19,9 @@ get 只提取选中的版本到不存在的新文件。人工核对适用范围�
 
 ## 3. 保存重开后的必做步骤
 
-在实际安装的 V3 根目录执行。通过全部原有批准与锁检查后，用下面这一条替代直接运行 board.py write，保留原参数。只运行一次，它内部执行原生 write 和后续事务入库。不要另行重复写图。
+在实际安装的 V3 根目录执行。通过预检与锁检查后，用下面这一条替代直接运行 board.py write，保留原参数。只运行一次，它内部执行原生 write 和后续事务入库。不要另行重复写图。
 
-    python -B -X utf8 $C write-v3 display-board "预览目录" "全新原生记录目录" --session SESSION --name "核准的工程名称" --lock "电路锁.json" --approved 完整摘要 --confirm-window
+    python -B -X utf8 $C write-v3 display-board "预览目录" "全新原生记录目录" --session SESSION --name "目标工程名称" --versioned --lock "电路锁.json" --approved 完整摘要
 
 已有成功的 V3 原生记录、补录或库操作失败时，仅执行以下命令，严禁重跑 write。需要同一次的 input、target、10_reopen、snapshot、verification，先确认目标和验收证据一致。
 

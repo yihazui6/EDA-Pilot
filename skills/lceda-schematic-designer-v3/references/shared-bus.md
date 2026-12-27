@@ -10,4 +10,4 @@ check_bus 逐线检查主控与外设端点，从已装配上拉的官方库值�
 
 ## 功能选择
 
-按需用 scripts/pilot.py library discover 查可移植模块。普通选择按约束权衡性能、成本、可得性和适配工作。明确要求全自动时才用 auto 处理同分项。不能跳过电气检查或扩大正式写入授权。核对 decisions.json，先离线审阅再创建获准的独立实验工程。
+按需用 scripts/pilot.py library discover 查可移植模块。普通选择按约束权衡性能、成本、可得性和适配工作。明确要求全自动时才用 auto 处理同分项。不能跳过电气检查或扩大任务范围。核对 decisions.json，先离线审阅再创建独立实验工程。

@@ -69,7 +69,7 @@ python -B -X utf8 scripts/modules/discover.py 温湿度
 
 > 使用 $lceda-schematic-designer-v3 审阅随附的按键与复位电路。检查每个按键接到了哪个网络，列出需要我确认的引脚，生成分区预览。先不要写入 EDA。
 
-**写入前先确认选型和连接。** 例如，锁定后若 SW1 的 1 脚从 `KEY_PREV` 变为 `KEY_NEXT`，差异报告会标出位号、脚号和新旧网名。核对修改意图后再继续。
+**写入前自动检查选型和连接。** 例如，锁定后若 SW1 的 1 脚从 `KEY_PREV` 变为 `KEY_NEXT`，差异报告会标出位号、脚号和新旧网名。核对修改意图后再继续。
 
 实机绘制需要嘉立创 EDA 专业版和可用的 `lceda-pro` CLI。当前支持半离线模式下新建单页原理图，使用受支持的单单元符号和 5 单位栅格。保存后仍需重开工程、逐脚核对网表并运行原生 DRC。PCB 自动布局布线尚未提供。
 
@@ -129,4 +129,4 @@ python -B -X utf8 tests/test_model_eval.py
 
 ## V3.1
 
-[分阶段确认与电源规范](skills/lceda-schematic-designer-v3/references/v31.md)默认由用户选核心器件，AI 配外围。正式操作使用本机 Python Tk 窗口，离线回归用 python -B -X utf8 tests/v31.py。测试替身只用于临时目录，禁止模拟批准真实工程。
+[自动绘制与电源规范](skills/lceda-schematic-designer-v3/references/v31.md)按任务范围连续执行，保留版本和电气检查。离线回归用 python -B -X utf8 tests/v31.py。
