@@ -171,6 +171,55 @@ class Guards(unittest.TestCase):
         self.cli('plan',wrong,self.job/'replan','--lock',lock,*cases.CACHE,expected=1)
         self.cli('freeze',wrong,self.job/'derived','--lock',lock,*cases.CACHE,expected=1)
 
+    def test_legacy_trial_is_read_only(self):
+        wrong,lock,before=self.wrong_pin(*cases.CACHE)
+        req=board.read(REQ[1])
+        del req['pins']['SW1.1']
+        short,outer,plan=self.job/'short.json',self.job/'legacy.json',self.job/'moved'
+        board.save(short,req)
+        self.cli('freeze',wrong,outer,'--requirements',short,*cases.CACHE)
+        self.cli('plan',wrong,plan,'--lock',outer,*cases.CACHE)
+        # Old repair sealed a normal-looking, eligible preview before comparing it.
+        # Reproduce that format without a Git checkout, paths or a sibling delta file.
+        parent,body=board.read(lock),board.read(outer)['body']
+        chain=dict(parent=parent['digest'],reason='删除逐脚要求',
+                   changes=contract.changes(parent,body),body=body)
+        legacy=dict(format='lceda-v3/lock/1',digest=board.intake.digest(chain),**chain)
+        board.save(outer,legacy)
+        board.save(plan/'baseline.json',legacy)
+        findings=board.read(plan/'findings.json')
+        board.save(plan/'findings.json',dict(findings,changes=chain['changes']))
+        manifest=board.read(plan/'manifest.json')
+        for name in ('baseline.json','findings.json'):
+            manifest['files'][name]=board.sha(plan/name)
+        board.save(plan/'manifest.json',manifest)
+        seal=board.sha(plan/'manifest.json')
+        self.assertTrue(board.read(plan/'check.json')['eligible'])
+        loaded=board.load_checked(plan,historical=True)
+        result=self.cli('recheck',before,plan,self.job/'delta.json',expected=1)
+        self.assertIn('保留原版',result['decision'])
+        self.assertFalse(self.cli('check',plan,expected=1).get('eligible'))
+        with self.assertRaises(ValueError):
+            consent.write(loaded,'offline00',self.job/'no-write',loaded['name'],plan,seal,outer)
+        self.cli('plan',wrong,self.job/'replan','--lock',outer,*cases.CACHE,expected=1)
+        self.cli('freeze',wrong,self.job/'derived','--lock',outer,*cases.CACHE,expected=1)
+        self.assertFalse((self.job/'derived').exists())
+        self.assertEqual(board.sha(plan/'manifest.json'),seal)
+
+    def test_explicit_circuit_change(self):
+        _,lock,_=self.wrong_pin(*cases.CACHE)
+        updated,plan=self.job/'updated',self.job/'preview'
+        diff=self.cli('diff',DOC,'--lock',lock,*cases.CACHE,expected=1)
+        self.cli('freeze',DOC,updated,'--lock',lock,*cases.CACHE,
+                 '--change',diff['change'],'--reason','按原要求恢复按键接线')
+        self.cli('plan',DOC,plan,'--lock',updated,*cases.CACHE)
+        check=self.cli('check',plan)
+        self.assertTrue(check['eligible'])
+        board.load_checked(plan,check['review'],updated)
+        changed=board.read(updated)
+        changed['change']='0'*64
+        with self.assertRaises(ValueError):contract.validate_lock(changed)
+
     def test_trial_report_bound_to_candidate(self):
         _,_,before=self.wrong_pin(*cases.CACHE)
         dest=self.job/'fixed'
@@ -184,12 +233,28 @@ class Guards(unittest.TestCase):
         self.assertEqual(consent.write(*args)['stage'],'write')
         original=board.read(delta)
         self.assertEqual(original['after'],check['review'])
+        derived=self.job/'derived'
+        self.cli('freeze',DOC,derived,'--lock',lock,*cases.CACHE,expected=1)
+        self.assertFalse(derived.exists())
+        edit=self.job/'edit.json'
+        doc=board.read(DOC)
+        doc['components']['R43']['value']='10000'
+        board.save(edit,doc)
+        diff=self.cli('diff',edit,'--lock',lock,*cases.CACHE,expected=1)
+        opts=['--lock',lock,'--change',diff['change'],'--reason','同值不同写法',*cases.CACHE]
         for change in (dict(decision='修改过的结论'),dict(after='0'*64)):
             board.save(delta,dict(original,**change))
             with self.assertRaises(ValueError):consent.write(*args)
+            self.cli('freeze',edit,derived,*opts,expected=1)
+            self.assertFalse(derived.exists())
         delta.unlink()
         self.cli('check',plan,expected=1)
         with self.assertRaises(ValueError):consent.write(*args)
+        self.cli('freeze',edit,derived,*opts,expected=1)
+        self.assertFalse(derived.exists())
+        board.save(delta,original)
+        self.cli('freeze',edit,derived,*opts)
+        self.assertEqual(board.read(derived)['parent'],board.read(lock)['digest'])
 
     def test_trial_no_improvement_and_stale_cache(self):
         _,lock=self.chain()

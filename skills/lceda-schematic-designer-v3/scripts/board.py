@@ -164,6 +164,15 @@ def compile_board(data,out,doc=None,requirements=None,lock=None,proposal=None,*,
                 review=sha(out/'manifest.json'),policy=policy,approvalRequired=False,
                 ok=report['ok'] and not policy['errors'],eligible=report['eligible'] and not policy['errors'])
 
+def trial_report(folder,lock):
+    if 'trial' not in lock:return None
+    path=folder.parent/'delta.json'
+    need(path.is_file(),'试修对比报告缺失')
+    delta=read(path)
+    need(delta.pop('after',None)==sha(folder/'manifest.json'),'试修对比报告与预览不匹配')
+    contract.check_trial(lock,delta)
+    return delta
+
 def load_checked(folder,approval=None,external=None,*,historical=False):
     seal=folder/'manifest.json'
     if approval is not None:need(len(approval)==64 and sha(seal)==approval,'确认版本与清单不匹配')
@@ -203,16 +212,12 @@ def load_checked(folder,approval=None,external=None,*,historical=False):
         need(not doc.get('requirements') or doc['requirements']==req,'项目内嵌需求冲突')
         if doc!=data:need(intake.digest(doc)==data['sourceDigest'],'电路与排版输入不是同一版本')
         report=contract.summarize(data,doc,req,lock)
-        if lock and 'trial' in lock:
-            path=folder.parent/'delta.json'
-            need(path.is_file(),'试修对比报告缺失')
-            delta=read(path)
-            need(delta.pop('after',None)==sha(seal) and intake.digest(delta)==lock['trial']['delta']
-                 and delta['eligible']==lock['trial']['eligible'],'试修对比报告与候选不匹配')
+        if lock:trial_report(folder,lock)
         stored=read(folder/'review.json')
         need(check['ok']==stored['ok'] and check['eligible']==stored['eligible'],'审阅状态不一致')
         # Allow a rules change only for read-only comparison of a sealed historical snapshot.
         if not historical or approval is not None:
+            need(not contract.unverified_change(lock),'旧版变更锁仅供复核，请从原版重新生成')
             need(intake.digest(report)==intake.digest(stored),'审核规则或检查结果已改变，请重新生成候选图')
         if approval is not None:
             need(report['eligible'] and not report['changes'],'未锁定电路或有阻断项。请查看 review.md')
@@ -344,7 +349,8 @@ def repair(args,automatic=False,previous=None):
     if automatic:
         need(all(x['field'].startswith('parts.') and '.pins.' in x['field']
                  for x in changes),'库或其他字段发生变化，保留原版')
-    lock=contract.freeze(body,parent,args.reason,contract.ticket(parent,body))
+    lock=contract.freeze(body,parent,args.reason,contract.ticket(parent,body),
+                         trial_report=trial_report(args.before,parent))
     consent.verify_lock(lock)
     plan=args.out/'plan'
     layout_file=args.before/'layout.json'
@@ -358,8 +364,9 @@ def repair(args,automatic=False,previous=None):
 
 def recheck(before,after,out):
     """Re-audit both versions. Never declare success just because a rule stopped firing."""
-    load_checked(after)
-    result=compare_trial(before,read(after/'baseline.json'),findings(after))
+    trial=read(after/'baseline.json')
+    load_checked(after,historical=contract.unverified_change(trial))
+    result=compare_trial(before,trial,findings(after))
     result['after']=sha(after/'manifest.json')
     exclusive(out,result)
     return trial_summary(result,out)
@@ -511,7 +518,12 @@ def prepare_args(args):
         if args.cmd=='diff':
             delta=contract.changes(lock,payload)
             return dict(ok=not delta,changes=delta,change=contract.ticket(lock,payload) if delta else None)
-        result=contract.freeze(payload,lock,args.reason,args.change)
+        report=None
+        if lock and 'trial' in lock:
+            folder=args.lock.parent if args.lock.name=='baseline.json' else args.lock.parent/'plan'
+            load_checked(folder,sha(folder/'manifest.json'),args.lock)
+            report=trial_report(folder,lock)
+        result=contract.freeze(payload,lock,args.reason,args.change,trial_report=report)
         import consent
         consent.verify_lock(result)
         exclusive(args.out,result)

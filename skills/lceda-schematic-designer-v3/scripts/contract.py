@@ -143,7 +143,17 @@ def capture(data,doc,req,stage):
         if ground!=sorted({'GND'}&set(data['power'])):payload['ground']=ground
     return payload
 
-def freeze(payload,parent=None,reason=None,approval=None):
+def unverified_change(lock):
+    # Older repair and ordinary freeze produced identical changed circuit locks.
+    return bool(lock and lock['body']['stage']=='circuit' and lock['parent'] and lock['changes']
+                and 'trial' not in lock and 'change' not in lock)
+
+def check_trial(lock,delta):
+    trial=lock['trial']
+    need(delta and digest(delta)==trial['delta'] and delta['eligible']==trial['eligible']
+         and delta['decision']==trial['decision'],'试修对比报告与候选不匹配')
+
+def freeze(payload,parent=None,reason=None,approval=None,*,trial_report=None):
     need(payload['requirements'].get('summary'),'冻结前请列出需求 summary')
     delta=changes(parent,payload) if parent else []
     chain=dict(parent=parent['digest'] if parent else None,reason=reason,changes=delta,body=payload)
@@ -152,8 +162,13 @@ def freeze(payload,parent=None,reason=None,approval=None):
     if delta:
         need(reason and reason.strip() and approval==ticket(parent,payload),
             '请先执行 diff，传入匹配的变更摘要和变更理由')
+        chain['change']=approval
     if parent:
-        need(parent.get('trial',{}).get('eligible',True),'试修未通过，须从保留的原版继续')
+        need(not unverified_change(parent),'旧版变更锁无法核实试修结论，请从原版重新生成')
+        if 'trial' in parent:
+            need(parent['trial']['eligible'],'试修未通过，须从保留的原版继续')
+            need(delta,'无变更请继续使用原试修候选及对比报告')
+            check_trial(parent,trial_report)
         req=payload['requirements']
         previous=parent['body']['requirements'].get('electrical',{})
         for group,values in req.get('electrical',{}).items():
@@ -169,6 +184,7 @@ def bind_trial(lock,delta):
     """Bind the comparison before hashing the manifest that will contain this lock."""
     validate_lock(lock)
     need(lock['parent'] and 'trial' not in lock,'试修必须直接派生新锁')
+    # A trial must carry the comparison instead of an ordinary change ticket.
     chain={k:lock[k] for k in ('parent','reason','changes','body')}
     chain['trial']=dict(delta=digest(delta),eligible=delta['eligible'],decision=delta['decision'])
     return dict(format=lock['format'],digest=digest(chain),**chain)
@@ -176,6 +192,10 @@ def bind_trial(lock,delta):
 def validate_lock(lock):
     need(type(lock)==dict and lock.get('format')=='lceda-v3/lock/1','选择了无效的基线文件')
     fields=('parent','reason','changes','body')
+    if 'change' in lock:
+        need(lock['parent'] and lock['changes'] and 'trial' not in lock
+             and lock['change']==digest([lock['parent'],lock['body']]),'变更摘要与电路不匹配')
+        fields+=('change',)
     if 'trial' in lock:
         fields+=('trial',)
         trial=mapping(lock['trial'],'试修记录')
@@ -226,6 +246,8 @@ def summarize(data,doc,req,baseline):
         report['warnings'].append(dict(code='UNLOCKED',message='没有匹配的电路锁，只能离线审阅'))
     if diff:
         report['errors'].append(dict(code='LOCK_CHANGED',message=f'已锁定字段发生 {len(diff)} 处变化，需独立审核'))
+    if unverified_change(baseline):
+        report['errors'].append(dict(code='LOCK_UNVERIFIED',message='旧版变更锁无法核实试修结论，请从原版重新生成'))
     if baseline and 'trial' in baseline and not baseline['trial']['eligible']:
         report['errors'].append(dict(code='TRIAL_REJECTED',message=baseline['trial']['decision']+'，禁止写入'))
     for section,value in [('requirements',assertions(data,req)),('identity',data.get('identityReport',{})),
