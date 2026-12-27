@@ -30,3 +30,9 @@
 ## V3.1
 
 [自动绘制与电源规范](../skills/lceda-schematic-designer-v3/references/v31.md)按任务范围连续执行，保留版本和电气检查。离线回归用 python -B -X utf8 tests/v31.py。
+
+|专项|通过条件|离线用例|
+|---|---|---|
+|稳压筛查|AP2112-3.3 持续或峰值超限均阻断。电池、USB 检查压差，覆盖 300 到 301 mA 跨档|test_ap2112_limits、test_continuous_dropout_and_inrush|
+
+本组仅验证离线和模拟预检，原生重开、DRC 和实板仍需独立验证。

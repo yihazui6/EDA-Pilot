@@ -4,6 +4,8 @@ import sys
 from unittest.mock import patch
 import unittest
 import copy
+import json
+import os
 import cases
 
 DATA=cases.DATA
@@ -17,8 +19,14 @@ REQ=['--requirements',DATA/'requirements-v31.json',*cases.CACHE]
 
 
 class Guards(unittest.TestCase):
-    setUp=cases.Cases.setUp
     cli=cases.Cases.cli
+
+    def setUp(self):
+        cases.Cases.setUp(self)
+        env=patch.dict(os.environ,EDA_PILOT_LIBRARY=str(self.job/'library'),
+                       EDA_PILOT_MEMORY=str(self.job/'memory'))
+        env.start()
+        self.addCleanup(env.stop)
 
     def chain(self):
         a,b=self.job/'selected',self.job/'frozen'
@@ -152,7 +160,7 @@ class Guards(unittest.TestCase):
         import electrical
         parts={'U3':dict(lcsc='C51118',pins={'1':'BAT','2':'GND','3':'BAT','4':None,'5':'OUT'}),
                'C1':dict(lcsc='test',pins={'1':'USB','2':'GND'},value='22uF')}
-        for voltage,expected in [(3.4,True),(3.6,False)]:
+        for voltage,expected in [(3.4,True),(3.6,True),(3.7,False)]:
             r=electrical.Review(dict(components=parts),dict(battery=dict(minV=voltage),
                  usb=dict(vbusNet='USB'),rail=dict(continuousMa=300,peakMa=500)))
             r.battery.add('BAT')
@@ -160,6 +168,31 @@ class Guards(unittest.TestCase):
             r.type_c()
             self.assertEqual(any(x['code']=='LDO_DROPOUT' for x in r.report['errors']),expected)
             self.assertTrue(any(x['code']=='USB_INRUSH' for x in r.report['warnings']))
+
+    def test_ap2112_limits(self):
+        import electrical
+        def errors(rail,voltage=4.0,usb=False):
+            part=dict(lcsc='C51118',pins={'1':'IN','2':'GND','3':'IN','4':None,'5':'OUT'})
+            parts={'U3':part}
+            opts=dict(rail=rail)
+            if usb:
+                parts['D1']=dict(lcsc='C8678',pins={'1':'IN','2':'VBUS'})
+                opts['usb']=dict(vbusNet='VBUS',voltageV=voltage,diodeDropV=0.4)
+            else:opts['battery']=dict(minV=voltage)
+            electrical.validate(opts)
+            r=electrical.Review(dict(components=parts),opts)
+            if not usb:r.battery.add('IN')
+            r.supply()
+            return [x['code'] for x in r.report['errors']]
+        for load in [300,301,500]:
+            self.assertIn('LDO_DROPOUT',errors(dict(continuousMa=load,peakMa=500),3.4))
+        for load,bound in [(10,3.308),(11,3.5),(300,3.5),(301,3.7),(600,3.7)]:
+            self.assertFalse(errors(dict(continuousMa=load),bound))
+            self.assertIn('LDO_DROPOUT',errors(dict(continuousMa=load),bound-.001))
+        for key in ('continuousMa','peakMa'):
+            self.assertIn('LDO_CURRENT',errors({key:700}))
+            self.assertIn('LDO_DROPOUT',errors({key:600},4.0,usb=True))
+            self.assertFalse(errors({key:600},4.1,usb=True))
 
     def test_domain(self):
         body=dict(stage='circuit',requirements=dict(summary=[],powerRoles=design_policy.ROLES.copy()),
