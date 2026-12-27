@@ -35,5 +35,6 @@
 |---|---|---|
 |试修与写入|删掉逐脚要求、未证实改善、对比报告缺失或被改动时拦截。合格候选用匹配的锁和报告通过预检|test_trial_cannot_drop_pin_requirement、test_trial_no_improvement_and_stale_cache、test_trial_report_bound_to_candidate|
 |稳压筛查|AP2112-3.3 持续或峰值超限均阻断。电池、USB 检查压差，覆盖 300 到 301 mA 跨档|test_ap2112_limits、test_continuous_dropout_and_inrush|
+|器件证据|同源档案可复用，缺失、变动或旧缓存导致属性丢失时拦截|test_trial_evidence、test_trial_no_improvement_and_stale_cache|
 
 本组仅验证离线和模拟预检，原生重开、DRC 和实板仍需独立验证。

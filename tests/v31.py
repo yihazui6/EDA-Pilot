@@ -191,6 +191,75 @@ class Guards(unittest.TestCase):
         self.cli('check',plan,expected=1)
         with self.assertRaises(ValueError):consent.write(*args)
 
+    def test_trial_no_improvement_and_stale_cache(self):
+        _,lock=self.chain()
+        base=self.job/'base'
+        self.cli('plan',DOC,base,'--lock',lock,*cases.CACHE)
+        doc=board.read(DOC)
+        doc['components']['R43']['value']='10000'
+        edit=self.job/'edit.json'
+        board.save(edit,doc)
+        out=self.job/'same'
+        args=['repair',base,edit,out,'--requirements',REQ[1],'--reason','同值不同写法']
+        cache=board.read(cases.CACHE[1])
+        cache['rows']['C231643']['metadataSource']='legacy'
+        cache['sha256']=board.intake.digest(cache['rows'])
+        stale=self.job/'stale.json'
+        board.save(stale,cache)
+        result=self.cli(*args,'--cache',stale,expected=1)
+        self.assertIn('丢失器件依据',result['error'])
+        self.assertFalse(out.exists())
+        result=self.cli(*args,*cases.CACHE,expected=1)
+        self.assertIn('未证实改善',result['decision'])
+        self.assertFalse(self.cli('check',out/'plan',expected=1)['eligible'])
+        with self.assertRaises(ValueError):
+            board.load_checked(out/'plan',board.sha(out/'plan/manifest.json'),out/'lock.json')
+
+    def test_trial_evidence(self):
+        # Synthetic archive for one legacy row. The rest of the fixture is unchanged.
+        raw=board.read(cases.CACHE[1])
+        row=raw['rows']['C231643']
+        for key in ('metadataSource','manufacturerPart','manufacturer','ratings',
+                    'libraryPartName','libraryName','libraryValue'):
+            row.pop(key,None)
+        raw['sha256']=board.intake.digest(raw['rows'])
+        cache=self.job/'legacy.json'
+        board.save(cache,raw)
+        lines=[]
+        def record(kind,uid,meta=None):
+            lines.append('{"type":"DOCHEAD"}||'+json.dumps(dict(docType=kind,uuid=uid))+'|')
+            if meta:lines.append('{"type":"META","id":"META"}||'+json.dumps(meta)+'|')
+        record('SCH_PAGE','fixture')
+        for key in ('Symbol','Footprint'):
+            record(key.upper(),key,dict(source=row[key.lower()]+'|'+row['library']))
+        record('DEVICE','mock',dict(title=row['model'],source=row['device']+'|'+row['library'],
+            attributes={'Supplier Part':'C231643','Manufacturer Part':row['model'],
+                        'Manufacturer':'test-fixture','Symbol':'Symbol','Footprint':'Footprint'}))
+        evidence=self.job/'test.esch2'
+        evidence.write_text('\n'.join(lines),encoding='utf8')
+        params=['--cache',cache,'--evidence',evidence]
+        _,_,before=self.wrong_pin(*params)
+        original=board.read(before/'input.json')
+        self.assertEqual(len(original['evidenceSHA256']),1)
+        for cmd in ('autofix','repair'):
+            with self.subTest(cmd=cmd):
+                out=self.job/cmd
+                args=[cmd,before,out] if cmd=='autofix' else [
+                    cmd,before,DOC,out,'--requirements',REQ[1],'--reason','只改引脚']
+                self.cli(*args,'--cache',cache,expected=1)
+                self.assertFalse(out.exists())
+                self.cli(*args,*params)
+                trial=out/'trial' if cmd=='autofix' else out
+                new=board.read(trial/'plan/input.json')
+                self.assertEqual(new['evidenceSHA256'],original['evidenceSHA256'])
+                self.assertEqual(new['components']['SW1']['manufacturerPart'],row['model'])
+                self.assertEqual([c['field'] for c in board.read(trial/'lock.json')['changes']],
+                                 ['parts.SW1.pins.1'])
+        evidence.write_text('\n'.join(lines)+'\n',encoding='utf8')
+        self.cli('repair',before,DOC,self.job/'drift','--requirements',REQ[1],
+                 '--reason','档案变化',*params,expected=1)
+        self.assertFalse((self.job/'drift/lock.json').exists())
+
     def test_autofix_locked_pins_only(self):
         doc=board.read(DOC)
         doc['components']['SW1']['pins']['1']='KEY_NEXT'

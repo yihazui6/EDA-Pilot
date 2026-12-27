@@ -260,6 +260,25 @@ def collect_findings(layout_result,report,lock,req,body,native_result=None,rules
     result['counts']={k:sum(x['priority']==k for x in rows) for k in ('P0','P1','P2','P3')}
     return result
 
+def check_evidence(args):
+    previous=read(args.before/'input.json')
+    required=set(previous.get('evidenceSHA256',[]))
+    provided={sha(path) for path in args.evidence or []}
+    need(required<=provided,'试修须用 --evidence 传入与原预览一致的全部器件档案')
+    return previous
+
+def check_identity(previous,data):
+    need(set(previous.get('evidenceSHA256',[]))<=set(data['evidenceSHA256']),'试修器件档案已变化')
+    for ref,part in data['components'].items():
+        old=previous['components'].get(ref)
+        if not old or old['lcsc']!=part['lcsc']:continue
+        fields=('manufacturerPart','manufacturer','libraryName','libraryPartName','libraryValue')
+        lost=[k for k in fields if old.get(k) and not part.get(k)]
+        lost.extend(k for k in old.get('ratings',{}) if not part['ratings'].get(k))
+        need(not lost and not (old.get('metadataSource') in ('archive','official')
+                               and part['metadataSource']=='legacy'),
+             ref+' 试修丢失器件依据，请核对缓存或 --evidence '+str(lost))
+
 def autofix(args):
     """Only restore explicit, locked pin targets. Never infer a net from a warning."""
     load_checked(args.before,historical=True)
@@ -281,6 +300,7 @@ def autofix(args):
             for pin in parts[ref]['pins']:
                 if str(pin['number'])==n:pin['net']=target
         else:parts[ref]['pins'][n]=target
+    previous=check_evidence(args) if edits else None
     args.out.mkdir(parents=True,exist_ok=False)
     actions=defaultdict(list)
     for i,row in enumerate(audit_before['issues']):
@@ -304,16 +324,18 @@ def autofix(args):
     args.requirements=args.before/'requirements.json'
     args.reason='按原锁明确的逐脚要求恢复 '+', '.join(edits)
     args.out=args.out/'trial'
-    return repair(args,automatic=True)
+    return repair(args,automatic=True,previous=previous)
 
-def repair(args,automatic=False):
+def repair(args,automatic=False,previous=None):
     """Run an agent-proposed edit offline. Never write EDA or overwrite a baseline."""
     import consent
     load_checked(args.before,historical=True)
     parent=contract.validate_lock(read(args.before/'baseline.json'))
     doc=read(args.circuit)
     req=contract.specification(doc,read(args.requirements),parent)
-    data=intake.prepare(doc,cache=args.cache)
+    if previous is None:previous=check_evidence(args)
+    data=intake.prepare(doc,cache=args.cache,evidence=args.evidence)
+    check_identity(previous,data)
     body=contract.capture(data,doc,req,'circuit')
     need(parent['body']['stage']=='circuit','试修需要完整电路锁')
     need(parent['body']['project']==body['project'],'候选工程与原项目不符')
@@ -438,6 +460,9 @@ def parser():
     for name in ('before','circuit','out'):p.add_argument(name,type=Path)
     for name in ('--cache','--requirements'):p.add_argument(name,type=Path,required=True)
     p.add_argument('--reason',required=True)
+    for cmd in ('autofix','repair'):
+        commands.choices[cmd].add_argument('--evidence',type=Path,action='append',
+            help='沿用原预览的同源 .esch2 档案，每份分别指定')
     p=commands.add_parser('recheck',help='对比修复前后，追踪新增、残留与覆盖丢失')
     for name in ('before','after','out'):p.add_argument(name,type=Path)
     p=commands.add_parser('check',help='复核清单、材料、需求、电路和几何')

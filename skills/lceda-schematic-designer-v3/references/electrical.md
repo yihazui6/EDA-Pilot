@@ -40,6 +40,6 @@ USB-C 仅追踪已支持的脚序、实装小阻值串阻与部分开关。充�
 ## 复核与修复
 
 1. 先查 P0/P1 的根因。合并同因提示，逐项追到物理脚号、手册和实际负载，复算持续及峰值边界。不能只复述警告。只读时给建议。
-2. 可修改时用 `python -B -X utf8 scripts/board.py autofix 旧预览 新目录 --cache 库.json` 仅恢复锁定的逐脚要求。对 audit.json 的剩余项查证后，用 `python -B -X utf8 scripts/board.py repair 旧预览 候选.json 新目录 --requirements 需求.json --cache 库.json --reason 依据` 试修副本。
+2. 可修改时用 `python -B -X utf8 scripts/board.py autofix 旧预览 新目录 --cache 库.json` 仅恢复锁定的逐脚要求。对 audit.json 的剩余项查证后，用 `python -B -X utf8 scripts/board.py repair 旧预览 候选.json 新目录 --requirements 需求.json --cache 库.json --reason 依据` 试修副本。原预览引用过工程档案时，每份都须加上 `--evidence 同源.esch2`，档案缺失、内容改变或同料号器件失去原有属性时停止。
 3. 将 plan 目录、lock.json 和 delta.json 一起保留。autofix 产生候选时三者放在新目录的 trial 下。试修锁绑定对比结论，check 与写入前都会核对报告及当前清单。改需求、丢失检查覆盖、新增高风险、仍有阻断项或未证实改善时保留原版，从原版继续。禁止用待核候选锁重新冻结或写入。单独运行 `recheck 旧预览 新预览 新对比.json` 可复查，不能替代原试修报告。
 4. 有改进则继续，无进展或缺证据即停止。逐项交付处置、依据、复测结果和剩余影响。仅消失不算修好。P0 禁止写入。关键 P1 未解决不报电气通过。快照、图面、硬件分别说明，旧快照不得替新图验收。
