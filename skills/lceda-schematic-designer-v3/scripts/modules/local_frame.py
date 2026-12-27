@@ -70,7 +70,7 @@ def compose(d,style,rows,base=None):
         joined={groups[(net,*pt)] for pt in pts if (net,*pt) in groups} if not mode else set()
         require(len(joined)<=1,'ambiguous wire group')
         uid=next(iter(joined)) if joined else add('WIRE',{})
-        for pt in pts:groups[net,*pt]=uid
+        for pt in pts:groups[(net,*pt)]=uid
         for (x,y),(u,v) in zip(pts,pts[1:]):
             require((x==u)^(y==v),'non-orthogonal '+net)
             ends.update(((net,x,y),(net,u,v)))
