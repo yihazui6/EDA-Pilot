@@ -144,9 +144,21 @@ def capture(data,doc,req,stage):
     return payload
 
 def unverified_change(lock):
+    if not lock or lock['body']['stage']!='circuit' or not lock['parent'] or not lock['changes']:
+        return False
     # Older repair and ordinary freeze produced identical changed circuit locks.
-    return bool(lock and lock['body']['stage']=='circuit' and lock['parent'] and lock['changes']
-                and 'trial' not in lock and 'change' not in lock)
+    if 'trial' not in lock:return 'change' not in lock
+    # An earlier eligible trial only compared evidence at unchanged references.
+    trial=lock['trial']
+    if not trial['eligible'] or trial.get('identityBy')=='lcsc':return False
+    retained={part['lcsc'] for part in lock['body']['parts'].values()}
+    for change in lock['changes']:
+        path=change['field'].split('.')
+        if path[0]!='parts':continue
+        old=change['old']
+        if len(path)==2 and isinstance(old,dict) and old['lcsc'] in retained:return True
+        if len(path)==3 and path[2]=='lcsc' and old in retained:return True
+    return False
 
 def check_trial(lock,delta):
     trial=lock['trial']
@@ -186,7 +198,8 @@ def bind_trial(lock,delta):
     need(lock['parent'] and 'trial' not in lock,'试修必须直接派生新锁')
     # A trial must carry the comparison instead of an ordinary change ticket.
     chain={k:lock[k] for k in ('parent','reason','changes','body')}
-    chain['trial']=dict(delta=digest(delta),eligible=delta['eligible'],decision=delta['decision'])
+    chain['trial']=dict(delta=digest(delta),eligible=delta['eligible'],decision=delta['decision'],
+                        identityBy='lcsc')
     return dict(format=lock['format'],digest=digest(chain),**chain)
 
 def validate_lock(lock):

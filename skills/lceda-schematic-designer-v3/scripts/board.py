@@ -274,9 +274,11 @@ def check_evidence(args):
 
 def check_identity(previous,data):
     need(set(previous.get('evidenceSHA256',[]))<=set(data['evidenceSHA256']),'试修器件档案已变化')
+    # intake resolves a single library row per LCSC code, shared by every ref.
+    by_code={part['lcsc']:part for part in previous['components'].values()}
     for ref,part in data['components'].items():
-        old=previous['components'].get(ref)
-        if not old or old['lcsc']!=part['lcsc']:continue
+        old=by_code.get(part['lcsc'])
+        if not old:continue
         fields=('manufacturerPart','manufacturer','libraryName','libraryPartName','libraryValue')
         lost=[k for k in fields if old.get(k) and not part.get(k)]
         lost.extend(k for k in old.get('ratings',{}) if not part['ratings'].get(k))

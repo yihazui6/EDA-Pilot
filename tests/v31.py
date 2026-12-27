@@ -280,6 +280,43 @@ class Guards(unittest.TestCase):
         with self.assertRaises(ValueError):
             board.load_checked(out/'plan',board.sha(out/'plan/manifest.json'),out/'lock.json')
 
+    def test_trial_renumber_preserves_evidence(self):
+        _,_,before=self.wrong_pin(*cases.CACHE)
+        old=board.read(before/'input.json')['components']['C1']
+        doc=board.read(DOC)
+        doc['components']['C9']=doc['components'].pop('C1')
+        edit,trial,stale=self.job/'edit.json',self.job/'trial',self.job/'stale.json'
+        board.save(edit,doc)
+        opts=['--requirements',REQ[1],'--reason','纠正按键并重排位号']
+        for missing in ('manufacturerPart','Voltage Rating'):
+            with self.subTest(missing=missing):
+                cache=board.read(cases.CACHE[1])
+                row=cache['rows'][old['lcsc']]
+                if missing=='manufacturerPart':row['metadataSource']='legacy'
+                else:del row['ratings'][missing]
+                cache['sha256']=board.intake.digest(cache['rows'])
+                board.save(stale,cache)
+                out=self.job/missing
+                r=self.cli('repair',before,edit,out,*opts,'--cache',stale,expected=1)
+                self.assertIn('C9',r['error'])
+                self.assertIn(missing,r['error'])
+                self.assertFalse(out.exists())
+        self.cli('repair',before,edit,trial,*opts,*cases.CACHE)
+        new=board.read(trial/'plan/input.json')['components']['C9']
+        for key in ('lcsc','pins','manufacturerPart','ratings'):
+            self.assertEqual(new[key],old[key])
+        check=self.cli('check',trial/'plan')
+        self.assertTrue(check['eligible'])
+        board.load_checked(trial/'plan',check['review'],trial/'lock.json')
+        # Replaying a pre-fix trial cannot establish that the moved part was checked.
+        legacy=board.read(trial/'lock.json')
+        legacy['trial'].pop('identityBy',None)
+        legacy['digest']=board.intake.digest({k:legacy[k] for k in ('parent','reason','changes','body','trial')})
+        contract.validate_lock(legacy)
+        self.assertTrue(contract.unverified_change(legacy))
+        with self.assertRaisesRegex(ValueError,'旧版变更锁'):
+            contract.freeze(legacy['body'],legacy)
+
     def test_trial_custom_layout(self):
         wrong,lock,base=self.wrong_pin(*cases.CACHE)
         for mode in ('ai','hybrid'):

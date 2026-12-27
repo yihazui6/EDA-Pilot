@@ -37,6 +37,6 @@
 |旧锁与派生|旧版无法区分来源的变更锁只读。普通变更摘要匹配时通过。禁止用无变更重冻或缺失、被改动的报告派生试修锁|test_legacy_trial_is_read_only、test_explicit_circuit_change、test_trial_report_bound_to_candidate|
 |稳压筛查|AP2112-3.3 持续或峰值超限均阻断。电池、USB 检查压差，覆盖 300 到 301 mA 跨档|test_ap2112_limits、test_continuous_dropout_and_inrush|
 |指定布局|两种试修方式保留自主和混合模板约束，冲突停下并保留原件|test_trial_custom_layout、test_trial_refuses_incompatible_geometry|
-|器件证据|同源档案可复用，缺失、变动或旧缓存导致属性丢失时拦截|test_trial_evidence、test_trial_no_improvement_and_stale_cache|
+|器件证据|同源档案可复用。位号变更后同料号仍须保留厂商料号和额定值。证据缺失或变动时拦截|test_trial_evidence、test_trial_no_improvement_and_stale_cache、test_trial_renumber_preserves_evidence|
 
 本组仅验证离线和模拟预检，原生重开、DRC 和实板仍需独立验证。
