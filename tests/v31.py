@@ -466,6 +466,31 @@ class Guards(unittest.TestCase):
             self.assertIn('LDO_DROPOUT',errors({key:600},4.0,usb=True))
             self.assertFalse(errors({key:600},4.1,usb=True))
 
+    def test_usb_diode_drop_unknown(self):
+        import electrical
+        def screen(drop=None,voltage=4.1,direct=False):
+            parts={'U3':dict(lcsc='C51118',pins={'1':'IN','2':'GND','3':'IN','4':None,'5':'OUT'})}
+            if not direct:parts['D1']=dict(lcsc='C8678',pins={'1':'IN','2':'VBUS'})
+            usb=dict(vbusNet='IN' if direct else 'VBUS',voltageV=voltage)
+            if drop is not None:usb['diodeDropV']=drop
+            opts=dict(usb=usb,rail=dict(continuousMa=300,peakMa=600))
+            report=electrical.evaluate(dict(components=parts),dict(electrical=opts))
+            return {row['code']:row for key in ('warnings','errors') for row in report[key]}
+        missing=screen()
+        self.assertIn('LDO_INPUT_UNKNOWN',missing)
+        self.assertIn('diodeDropV',missing['LDO_INPUT_UNKNOWN']['message'])
+        self.assertIn('LDO_HEAT_UNKNOWN',missing)
+        self.assertNotIn('LDO_HEAT',missing)
+        self.assertNotIn('LDO_DROPOUT',missing)
+        for known in (screen(0),screen(direct=True)):
+            self.assertNotIn('LDO_INPUT_UNKNOWN',known)
+            self.assertEqual(known['LDO_HEAT']['evidence']['dissipationW'],0.24)
+        self.assertNotIn('LDO_DROPOUT',screen(0.4))
+        self.assertIn('LDO_DROPOUT',screen(0.5))
+        # An unknown drop cannot rescue an input already below the requirement.
+        self.assertEqual(screen(voltage=3.6)['LDO_DROPOUT']['evidence']['maxV'],3.6)
+        self.assertIn('USB_VOLTAGE',screen(voltage=3.2))
+
     def test_domain(self):
         body=dict(stage='circuit',requirements=dict(summary=[],powerRoles=design_policy.ROLES.copy()),
                   parts={},power=list(design_policy.ROLES.values()))

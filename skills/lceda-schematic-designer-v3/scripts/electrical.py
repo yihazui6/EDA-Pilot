@@ -347,7 +347,7 @@ class Review:
                 method(code, f'{title}同时工作预估 {total:g} mA，预算 {u[key]:g} mA'+('，超出预算' if overload else '，未计容差'),
                        ref,source='BC',demandMa=total,limitMa=u[key])
 
-    def ap_headroom(self, ref, path, voltage, load):
+    def ap_headroom(self, ref, path, voltage, load, *, upper_bound=False):
         # AP2112-3.3, DS39724 p.8. Use the next listed maximum as a
         # conservative screen, not an interpolated device specification.
         if load is None or load>600:
@@ -357,11 +357,13 @@ class Review:
         point,drop=next((ma,dv) for ma,dv in ((10,.008),(300,.2),(600,.4)) if load<=ma)
         required=round(3.3+drop,4)
         basis='手册点' if load==point else '向上取档保守筛查'
-        detail=f'{ref} {path}输入 {voltage:g} V，负载 {load:g} mA，{basis} {point} mA，压差 {drop:g} V，需 {required:g} V'
-        values=dict(source='AP',minV=voltage,requiredV=required,loadMa=load,tableMa=point)
+        label='输入上限' if upper_bound else '输入'
+        detail=f'{ref} {path}{label} {voltage:g} V，负载 {load:g} mA，{basis} {point} mA，压差 {drop:g} V，需 {required:g} V'
+        values=dict(source='AP',requiredV=required,loadMa=load,tableMa=point)
+        values['maxV' if upper_bound else 'minV']=voltage
         if voltage<required:
             self.error('LDO_DROPOUT',detail+'，余量不足，复核工况或方案',ref,**values)
-        elif path=='电池' or point!=load:
+        elif not upper_bound and (path=='电池' or point!=load):
             self.warn('LDO_DROPOUT_REVIEW',detail+'，仍需核对实际负载、串联损失与瞬态',ref,**values)
 
     def supply(self):
@@ -427,19 +429,23 @@ class Review:
                 self.ap_headroom(r,'电池',b['minV'],load)
             elif direct or self.bat:
                 self.warn('LDO_INPUT_UNKNOWN',f'{r} 无法确认电池低压余量，600 mA 工况按 3.7 V 输入并另计串联损失核查',r,source='AP')
+            drop=u.get('diodeDropV') if vin in diode_side else 0
+            if drop is None:
+                self.warn('LDO_INPUT_UNKNOWN',f'{r} 缺少 usb.diodeDropV，无法确定二极管后的输入电压和稳压余量',r,source='AP')
             if vin in self.five and 'voltageV' in u:
                 if continuous is not None and u.get('systemMa',math.inf)<continuous:
                     self.warn('USB_LOAD_CONFLICT',f'{r} USB 系统预算低于线性稳压持续电流，同工况需重算，异工况分开核对',r)
-                drop = u.get('diodeDropV',0) if vin in diode_side else 0
-                v = round(u['voltageV']-drop,10)
+                # An upstream voltage can prove insufficient headroom even without a known drop.
+                v=u['voltageV'] if drop is None else round(u['voltageV']-drop,10)
                 if v<3.3:
-                    self.error('USB_VOLTAGE',f'{r} USB 工况输入仅 {v:g} V，无法稳压至 3.3 V',r)
+                    limit='上限' if drop is None else ''
+                    self.error('USB_VOLTAGE',f'{r} USB 工况输入{limit}仅 {v:g} V，无法稳压至 3.3 V',r)
                 else:
-                    self.ap_headroom(r,'USB',v,load)
-                    if continuous is not None:
+                    self.ap_headroom(r,'USB',v,load,upper_bound=drop is None)
+                    if continuous is not None and drop is not None:
                         power = round((v-3.3)*continuous/1000,5)
                         self.warn('LDO_HEAT',f'{r} 持续负载估算 {power:g} W，按二极管压降 {drop:g} V 估算，需复核封装热阻和环境温度',r,source='AP',dissipationW=power)
-            if vin not in self.five or 'voltageV' not in u or continuous is None:
+            if vin not in self.five or 'voltageV' not in u or continuous is None or drop is None:
                 self.warn('LDO_HEAT_UNKNOWN',f'{r} 未确定持续负载和最高输入下的功耗',r)
         if u.get('usbOnlyBoot') and not boot:
             self.warn('USB_BOOT_REVIEW','未自动证明无电池 USB 启动路径，需核对电源路径和使能时序')
