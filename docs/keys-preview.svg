@@ -1,0 +1,340 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1654 1169" width="1654" height="1169" font-family="Arial, Microsoft YaHei, sans-serif" stroke-linejoin="round">
+<rect x="0" y="0" width="1654" height="1169" fill="#fff" stroke="none" stroke-width="1"/>
+<rect x="10" y="10" width="1634" height="1149" fill="none" stroke="#688495" stroke-width="1.2"/>
+<rect x="30" y="34" width="1120" height="925" fill="#fff" stroke="#124e7e" stroke-width="1.2"/>
+<rect x="30.7" y="34.7" width="1118.6" height="35" fill="#edf4fa" stroke="none" stroke-width="1"/>
+<rect x="30" y="34" width="42" height="36" fill="#124e7e" stroke="none" stroke-width="1"/>
+<text x="51" y="56.704" fill="#fff" text-anchor="middle" font-size="14.000" font-weight="700">01</text>
+<text x="85" y="57.040" fill="#124e7e" text-anchor="start" font-size="15.000" font-weight="700">低有效按键</text>
+<rect x="1170" y="34" width="450" height="925" fill="#fff" stroke="#124e7e" stroke-width="1.2"/>
+<rect x="1170.7" y="34.7" width="448.6" height="35" fill="#edf4fa" stroke="none" stroke-width="1"/>
+<rect x="1170" y="34" width="42" height="36" fill="#124e7e" stroke="none" stroke-width="1"/>
+<text x="1191" y="56.704" fill="#fff" text-anchor="middle" font-size="14.000" font-weight="700">02</text>
+<text x="1225" y="57.040" fill="#124e7e" text-anchor="start" font-size="15.000" font-weight="700">滤波与复位</text>
+<text x="275" y="578.360" fill="#476378" text-anchor="middle" font-size="10.000" font-weight="400">上一项</text>
+<text x="650" y="578.360" fill="#476378" text-anchor="middle" font-size="10.000" font-weight="400">下一项</text>
+<text x="1005" y="578.360" fill="#476378" text-anchor="middle" font-size="10.000" font-weight="400">确认</text>
+<rect x="32" y="984" width="6" height="143" fill="#08696b" stroke="none" stroke-width="1"/>
+<text x="56" y="1011.728" fill="#18344b" text-anchor="start" font-size="23.000" font-weight="700">按键与复位示例</text>
+<text x="57" y="1049.368" fill="#476378" text-anchor="start" font-size="13.000" font-weight="400">V3 · 仅供离线讨论，禁止写入 · 0 项阻断，1 项提示</text>
+<text x="57" y="1077.368" fill="#476378" text-anchor="start" font-size="13.000" font-weight="400">装配提示   ·   DNP 默认不装，* 为条件装配</text>
+<text x="57" y="1105.368" fill="#476378" text-anchor="start" font-size="13.000" font-weight="400">读图提示   ·   同名网络相连，交叉无点不连接</text>
+<rect x="899" y="984" width="724" height="143" fill="#f6fafc" stroke="#8da2b1" stroke-width="1"/>
+<text x="921" y="1016.048" fill="#124e7e" text-anchor="start" font-size="18.000" font-weight="700">原理图   /   离线审阅</text>
+<text x="1600" y="1015.040" fill="#08696b" text-anchor="end" font-size="15.000" font-weight="700">A3     1 / 1</text>
+<path d="M899 1034L1623 1034" fill="none" stroke="#b6c8d3" stroke-width="1"/>
+<text x="921" y="1062.368" fill="#18344b" text-anchor="start" font-size="13.000" font-weight="700">15 个位号     /     6 个网络     /     6 个 NC</text>
+<text x="921" y="1088.032" fill="#476378" text-anchor="start" font-size="12.000" font-weight="400">红点表示连接，交叉处无点则不接通。绿色叉号表示明确未接。</text>
+<text x="921" y="1112.032" fill="#ae4517" text-anchor="start" font-size="12.000" font-weight="400">符号为几何示意，字形与内部图形请以立创 EDA 原生导出为准。</text>
+<g data-wire="0"><title>GND</title>
+<path d="M195 574L195 594" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M195 594L195 599" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M188 599L202 599" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M190.5 601.5L199.5 601.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M193 604L197 604" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="1"><title>KEY_PREV</title>
+<path d="M195 494L195 509" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M195 509L180 509" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M195 509L195 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M195 514L255 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M195 514L195 544" fill="none" stroke="#087447" stroke-width="1"/>
+<text x="177" y="511.890" fill="#124e7e" text-anchor="end" font-size="8.600" font-weight="700">KEY_PREV</text>
+</g>
+<g data-wire="2"><title>V3V3</title>
+<path d="M195 454L195 439" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M195 439L195 429" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M189 429L201 429" fill="none" stroke="#b4252c" stroke-width="1.4"/>
+<text x="195" y="425.360" fill="#1859b4" text-anchor="middle" font-size="10.000" font-weight="700">V3V3</text>
+</g>
+<g data-wire="3"><title>GND</title>
+<path d="M295 514L320 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M320 514L320 529" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M320 529L320 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M313 534L327 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M315.5 536.5L324.5 536.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M318 539L322 539" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="4"><title>GND</title>
+<path d="M570 574L570 594" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M570 594L570 599" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M563 599L577 599" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M565.5 601.5L574.5 601.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M568 604L572 604" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="5"><title>KEY_NEXT</title>
+<path d="M570 494L570 509" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M570 509L555 509" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M570 509L570 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M570 514L630 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M570 514L570 544" fill="none" stroke="#087447" stroke-width="1"/>
+<text x="552" y="511.890" fill="#124e7e" text-anchor="end" font-size="8.600" font-weight="700">KEY_NEXT</text>
+</g>
+<g data-wire="6"><title>V3V3</title>
+<path d="M570 454L570 439" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M570 439L570 429" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M564 429L576 429" fill="none" stroke="#b4252c" stroke-width="1.4"/>
+<text x="570" y="425.360" fill="#1859b4" text-anchor="middle" font-size="10.000" font-weight="700">V3V3</text>
+</g>
+<g data-wire="7"><title>GND</title>
+<path d="M670 514L695 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M695 514L695 529" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M695 529L695 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M688 534L702 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M690.5 536.5L699.5 536.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M693 539L697 539" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="8"><title>GND</title>
+<path d="M925 574L925 594" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M925 594L925 599" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M918 599L932 599" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M920.5 601.5L929.5 601.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M923 604L927 604" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="9"><title>KEY_OK</title>
+<path d="M925 494L925 509" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M925 509L910 509" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M925 509L925 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M925 514L985 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M925 514L925 544" fill="none" stroke="#087447" stroke-width="1"/>
+<text x="907" y="511.890" fill="#124e7e" text-anchor="end" font-size="8.600" font-weight="700">KEY_OK</text>
+</g>
+<g data-wire="10"><title>V3V3</title>
+<path d="M925 454L925 439" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M925 439L925 429" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M919 429L931 429" fill="none" stroke="#b4252c" stroke-width="1.4"/>
+<text x="925" y="425.360" fill="#1859b4" text-anchor="middle" font-size="10.000" font-weight="700">V3V3</text>
+</g>
+<g data-wire="11"><title>GND</title>
+<path d="M1025 514L1050 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1050 514L1050 529" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1050 529L1050 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1043 534L1057 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1045.5 536.5L1054.5 536.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1048 539L1052 539" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="12"><title>V3V3</title>
+<path d="M1255 319L1255 304" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1340 324L1340 304" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1255 304L1340 304" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1255 304L1255 294" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1249 294L1261 294" fill="none" stroke="#b4252c" stroke-width="1.4"/>
+<text x="1255" y="290.360" fill="#1859b4" text-anchor="middle" font-size="10.000" font-weight="700">V3V3</text>
+</g>
+<g data-wire="13"><title>GND</title>
+<path d="M1255 359L1255 374" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1340 354L1340 374" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1255 374L1340 374" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1255 374L1255 379" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1248 379L1262 379" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1250.5 381.5L1259.5 381.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1253 384L1257 384" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="14"><title>V3V3</title>
+<path d="M1535 454L1535 439" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1535 439L1535 429" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1529 429L1541 429" fill="none" stroke="#b4252c" stroke-width="1.4"/>
+<text x="1535" y="425.360" fill="#1859b4" text-anchor="middle" font-size="10.000" font-weight="700">V3V3</text>
+</g>
+<g data-wire="15"><title>GND</title>
+<path d="M1535 574L1535 589" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1535 589L1535 594" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1528 594L1542 594" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1530.5 596.5L1539.5 596.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1533 599L1537 599" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-wire="16"><title>EN</title>
+<path d="M1535 494L1535 514" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1535 514L1535 534" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1535 514L1515 514" fill="none" stroke="#087447" stroke-width="1"/>
+<text x="1512" y="516.890" fill="#124e7e" text-anchor="end" font-size="8.600" font-weight="700">EN</text>
+</g>
+<g data-wire="17"><title>EN</title>
+<path d="M1245 769L1230 769" fill="none" stroke="#087447" stroke-width="1"/>
+<text x="1227" y="771.890" fill="#124e7e" text-anchor="end" font-size="8.600" font-weight="700">EN</text>
+</g>
+<g data-wire="18"><title>GND</title>
+<path d="M1385 779L1370 779" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1370 779L1365 779" fill="none" stroke="#087447" stroke-width="1"/>
+<path d="M1365 779L1365 784" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1358 784L1372 784" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1360.5 786.5L1369.5 786.5" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1363 789L1367 789" fill="none" stroke="#b4252c" stroke-width="1"/>
+</g>
+<g data-part="0"><title>SW1 · KAN0251 · C231643 · KAN0251-0351B1/401 · 装配</title>
+<path d="M255 514L262 514" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M295 514L288 514" fill="none" stroke="#b4252c" stroke-width="1"/>
+<circle cx="264" cy="514" r="2" fill="white" stroke="#b4252c"/>
+<circle cx="286" cy="514" r="2" fill="white" stroke="#b4252c"/>
+<path d="M264 512L286 506" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="291" y="511.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">2</text>
+<text x="259" y="511.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">1</text>
+<path d="M255 534L263 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="259" y="531.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">3</text>
+<path d="M295 534L287 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="291" y="531.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">4</text>
+<path d="M259 530L251 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M251 530L259 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M299 530L291 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M291 530L299 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<text x="275" y="489.360" fill="#124e7e" text-anchor="middle" font-size="10.000" font-weight="700">SW1</text>
+<text x="275" y="501.192" fill="#18344b" text-anchor="middle" font-size="9.500" font-weight="400">KAN0251</text>
+</g>
+<g data-part="1"><title>R43 · 10k · C25804 · 0603WAF1002T5E · 装配</title>
+<g transform="translate(195 474) rotate(90)">
+<path d="M-20 0L-10 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M10 0L20 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<rect x="-10" y="-4" width="20" height="8" fill="white" stroke="#b4252c" stroke-width="1"/>
+</g>
+<text x="211" y="471.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">R43</text>
+<text x="211" y="483.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">10k</text>
+</g>
+<g data-part="2"><title>C51 · 100nF · C30926 · 0603B104K500NT · 装配</title>
+<g transform="translate(195 559) rotate(90)">
+<path d="M-15 0L-2 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M2 0L15 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M-2 -8L-2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+<path d="M2 -8L2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+</g>
+<text x="211" y="556.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">C51</text>
+<text x="211" y="568.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">100nF</text>
+</g>
+<g data-part="3"><title>SW2 · KAN0251 · C231643 · KAN0251-0351B1/401 · 装配</title>
+<path d="M630 514L637 514" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M670 514L663 514" fill="none" stroke="#b4252c" stroke-width="1"/>
+<circle cx="639" cy="514" r="2" fill="white" stroke="#b4252c"/>
+<circle cx="661" cy="514" r="2" fill="white" stroke="#b4252c"/>
+<path d="M639 512L661 506" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="666" y="511.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">2</text>
+<text x="634" y="511.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">1</text>
+<path d="M630 534L638 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="634" y="531.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">3</text>
+<path d="M670 534L662 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="666" y="531.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">4</text>
+<path d="M634 530L626 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M626 530L634 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M674 530L666 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M666 530L674 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<text x="650" y="489.360" fill="#124e7e" text-anchor="middle" font-size="10.000" font-weight="700">SW2</text>
+<text x="650" y="501.192" fill="#18344b" text-anchor="middle" font-size="9.500" font-weight="400">KAN0251</text>
+</g>
+<g data-part="4"><title>R44 · 10k · C25804 · 0603WAF1002T5E · 装配</title>
+<g transform="translate(570 474) rotate(90)">
+<path d="M-20 0L-10 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M10 0L20 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<rect x="-10" y="-4" width="20" height="8" fill="white" stroke="#b4252c" stroke-width="1"/>
+</g>
+<text x="586" y="471.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">R44</text>
+<text x="586" y="483.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">10k</text>
+</g>
+<g data-part="5"><title>C52 · 100nF · C30926 · 0603B104K500NT · 装配</title>
+<g transform="translate(570 559) rotate(90)">
+<path d="M-15 0L-2 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M2 0L15 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M-2 -8L-2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+<path d="M2 -8L2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+</g>
+<text x="586" y="556.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">C52</text>
+<text x="586" y="568.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">100nF</text>
+</g>
+<g data-part="6"><title>SW3 · KAN0251 · C231643 · KAN0251-0351B1/401 · 装配</title>
+<path d="M985 514L992 514" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M1025 514L1018 514" fill="none" stroke="#b4252c" stroke-width="1"/>
+<circle cx="994" cy="514" r="2" fill="white" stroke="#b4252c"/>
+<circle cx="1016" cy="514" r="2" fill="white" stroke="#b4252c"/>
+<path d="M994 512L1016 506" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="1021" y="511.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">2</text>
+<text x="989" y="511.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">1</text>
+<path d="M985 534L993 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="989" y="531.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">3</text>
+<path d="M1025 534L1017 534" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="1021" y="531.251" fill="#18344b" text-anchor="middle" font-size="6.700" font-weight="400">4</text>
+<path d="M989 530L981 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M981 530L989 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M1029 530L1021 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<path d="M1021 530L1029 538" fill="none" stroke="#239451" stroke-width="1.1"/>
+<text x="1005" y="489.360" fill="#124e7e" text-anchor="middle" font-size="10.000" font-weight="700">SW3</text>
+<text x="1005" y="501.192" fill="#18344b" text-anchor="middle" font-size="9.500" font-weight="400">KAN0251</text>
+</g>
+<g data-part="7"><title>R45 · 10k · C25804 · 0603WAF1002T5E · 装配</title>
+<g transform="translate(925 474) rotate(90)">
+<path d="M-20 0L-10 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M10 0L20 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<rect x="-10" y="-4" width="20" height="8" fill="white" stroke="#b4252c" stroke-width="1"/>
+</g>
+<text x="941" y="471.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">R45</text>
+<text x="941" y="483.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">10k</text>
+</g>
+<g data-part="8"><title>C53 · 100nF · C30926 · 0603B104K500NT · 装配</title>
+<g transform="translate(925 559) rotate(90)">
+<path d="M-15 0L-2 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M2 0L15 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M-2 -8L-2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+<path d="M2 -8L2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+</g>
+<text x="941" y="556.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">C53</text>
+<text x="941" y="568.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">100nF</text>
+</g>
+<g data-part="9"><title>C1 · 22µF 10V · C86295 · CL10A226MP8NUNE · 装配</title>
+<g transform="translate(1255 339) rotate(90)">
+<path d="M-20 0L-2 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M2 0L20 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M-2 -8L-2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+<path d="M2 -8L2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+</g>
+<text x="1271" y="336.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">C1</text>
+<text x="1271" y="348.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">22µF 10V</text>
+</g>
+<g data-part="10"><title>C3 · 100nF · C30926 · 0603B104K500NT · 装配</title>
+<g transform="translate(1340 339) rotate(90)">
+<path d="M-15 0L-2 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M2 0L15 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M-2 -8L-2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+<path d="M2 -8L2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+</g>
+<text x="1356" y="336.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">C3</text>
+<text x="1356" y="348.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">100nF</text>
+</g>
+<g data-part="11"><title>R1 · 10k · C25804 · 0603WAF1002T5E · 装配</title>
+<g transform="translate(1535 474) rotate(90)">
+<path d="M-20 0L-10 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M10 0L20 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<rect x="-10" y="-4" width="20" height="8" fill="white" stroke="#b4252c" stroke-width="1"/>
+</g>
+<text x="1551" y="471.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">R1</text>
+<text x="1551" y="483.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">10k</text>
+</g>
+<g data-part="12"><title>C13 · 1µF · C15849 · CL10A105KB8NNNC · 装配</title>
+<g transform="translate(1535 554) rotate(90)">
+<path d="M-20 0L-2 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M2 0L20 0" fill="none" stroke="#b4252c" stroke-width="1"/>
+<path d="M-2 -8L-2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+<path d="M2 -8L2 8" fill="none" stroke="#b4252c" stroke-width="1.6"/>
+</g>
+<text x="1551" y="551.360" fill="#124e7e" text-anchor="start" font-size="10.000" font-weight="700">C13</text>
+<text x="1551" y="563.192" fill="#18344b" text-anchor="start" font-size="9.500" font-weight="400">1µF</text>
+</g>
+<g data-part="13"><title>TP2 · EN · C2906768 · 5015 · 仅焊盘</title>
+<rect x="1255" y="759" width="20" height="20" fill="#fff" stroke="#b4252c" stroke-width="1"/>
+<path d="M1245 769L1255 769" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="1250" y="767.052" fill="#18344b" text-anchor="middle" font-size="7.000" font-weight="400">1</text>
+<text x="1258" y="771.890" fill="#18344b" text-anchor="start" font-size="8.600" font-weight="400">1</text>
+<text x="1255" y="739.360" fill="#124e7e" text-anchor="middle" font-size="10.000" font-weight="700">TP2</text>
+<text x="1255" y="751.192" fill="#ae4517" text-anchor="middle" font-size="9.500" font-weight="400">EN</text>
+</g>
+<g data-part="14"><title>TP3 · GND · C2906768 · 5015 · 仅焊盘</title>
+<rect x="1395" y="769" width="20" height="20" fill="#fff" stroke="#b4252c" stroke-width="1"/>
+<path d="M1385 779L1395 779" fill="none" stroke="#b4252c" stroke-width="1"/>
+<text x="1390" y="777.052" fill="#18344b" text-anchor="middle" font-size="7.000" font-weight="400">1</text>
+<text x="1398" y="781.890" fill="#18344b" text-anchor="start" font-size="8.600" font-weight="400">1</text>
+<text x="1395" y="749.360" fill="#124e7e" text-anchor="middle" font-size="10.000" font-weight="700">TP3</text>
+<text x="1395" y="761.192" fill="#ae4517" text-anchor="middle" font-size="9.500" font-weight="400">GND</text>
+</g>
+<circle cx="195" cy="509" r="2.45" fill="#c83426" stroke="none"/>
+<circle cx="195" cy="514" r="2.45" fill="#c83426" stroke="none"/>
+<circle cx="570" cy="509" r="2.45" fill="#c83426" stroke="none"/>
+<circle cx="570" cy="514" r="2.45" fill="#c83426" stroke="none"/>
+<circle cx="925" cy="509" r="2.45" fill="#c83426" stroke="none"/>
+<circle cx="925" cy="514" r="2.45" fill="#c83426" stroke="none"/>
+<circle cx="1535" cy="514" r="2.45" fill="#c83426" stroke="none"/>
+</svg>

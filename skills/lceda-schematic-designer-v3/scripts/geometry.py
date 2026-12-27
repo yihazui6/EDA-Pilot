@@ -188,7 +188,9 @@ class Tile:
                 if not all(clear(rect(s[:2],s[2:])) for s in path):continue
                 if any(hit(box,rect(s[:2],s[2:])) for s in path+w['path']):continue
                 w['flag']=flag
-                w['path'].extend(path)
+                # A flag may initially follow an existing bus between adjacent pins.
+                seen={tuple(sorted((tuple(s[:2]),tuple(s[2:])))) for s in w['path']}
+                w['path'].extend(s for s in path if tuple(sorted((tuple(s[:2]),tuple(s[2:])))) not in seen)
                 break
             req(w['flag'],f"{w['n']} 在 {(x,y)} 无标识空间，请调整布局")
         self.pending.clear()
@@ -243,6 +245,8 @@ class Groups:
             t=Tile(self,'key');p=t.put(r,80,-sig['y'])
             a=pin(p,n);b=pin(p,lo)
             hi=self.other(upref,n);u=t.passive(upref,0,40,hi)
+            if hit(cap_box(p),cap_box(u),1):
+                u['cap']=[-16,40,'end']
             path=segs(pin(u,n),(0,0),a)+segs((0,0),(-15,0))
             if cf:
                 v=t.passive(cf,0,-45,n)

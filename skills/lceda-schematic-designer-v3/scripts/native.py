@@ -129,8 +129,8 @@ def _invoke(exe, session, out, step, ctx, data=None, template=None):
     return val
 
 
-def run(plan:dict, session:str, out:Path, project_name:str) -> dict:
-    """Execute in a fresh CLI session after the caller verifies plan and approval.
+def run(plan:dict, session:str, out:Path, project_name:str, *,folder=None,manifest=None,external=None,versioned=False) -> dict:
+    """Execute in a fresh CLI session after the caller verifies plan and manifest.
 
     Writes native.svg and snapshot.json (unwrapped). The caller evaluates
     snapshot['drc'], the pin-by-pin netlist and geometry; success here only means
@@ -142,11 +142,16 @@ def run(plan:dict, session:str, out:Path, project_name:str) -> dict:
     exe=shutil.which('lceda-pro')
     _require(exe,'找不到 lceda-pro')
     out=Path(out).resolve()
+    import consent
+    _require(not out.exists() or not any(out.iterdir()),'记录目录必须为空')
+    preflight=consent.write(plan,session,out,project_name,folder,manifest,external)
     out.mkdir(parents=True,exist_ok=True)
     _require(not any(out.iterdir()),'记录目录必须为空，禁止覆盖历史验收记录')
+    with (out/'preflight.json').open('x',encoding='utf8') as record:
+        json.dump(preflight,record)
     parts=plan['parts']
     wires=plan['wires']
-    ctx=dict(title=project_name, layout=plan['name'], size=plan['sheet'], w=plan['width'],
+    ctx=dict(title=project_name,versioned=versioned, layout=plan['name'], size=plan['sheet'], w=plan['width'],
              h=plan['height'], parts=len(parts), wires=len(wires),
              power=sorted(set(plan.get('power',[]))|{w['n'] for w in wires if w.get('flag')}),
              flags=sum(bool(w.get('flag')) for w in wires),frames=len(plan['frames']),
@@ -155,7 +160,8 @@ def run(plan:dict, session:str, out:Path, project_name:str) -> dict:
     def invoke(step,data=None,template=None):
         return _invoke(exe,session,out,step,ctx,data,template)
     try:
-        ctx['pid']=invoke('01_create')['id']
+        created=invoke('01_create')
+        ctx.update(pid=created['id'],title=created['title'])
         ctx.update(invoke('02_open'))
         blank=invoke('03_blank')
         ctx['sid']=blank['sid']

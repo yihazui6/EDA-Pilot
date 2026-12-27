@@ -3,7 +3,8 @@ import argparse
 from collections import Counter
 import hashlib
 import json
-import os
+from contextlib import closing
+from pilot_paths import memory_home
 from pathlib import Path
 import sqlite3
 import sys
@@ -41,7 +42,7 @@ def schematic(data):
     if isinstance(net, str):
         net = json.loads(net)
     identity = [doc['parentProjectUuid'], doc['uuid']]
-    require(all(identity) and net.get('projectId', identity[0]) == identity[0], '网表工程不一致')
+    require(all(isinstance(x,str) and x.strip() for x in identity) and net.get('projectId', identity[0]) == identity[0], '网表工程不一致')
     parts = unique(data['parts'], lambda p: p['ref'])
     listing = unique(net['components'].values(), lambda p: p['props']['Designator'])
     require(parts and parts.keys() == listing.keys(), '单页与网表位号不一致')
@@ -111,6 +112,7 @@ def pcb(data, board):
 
 
 def normalize(data, board=None):
+    require(board is None or 'comps' in data, '--board 仅用于 PCB geom.json')
     return pcb(data, board) if 'comps' in data else schematic(data)
 
 
@@ -147,8 +149,13 @@ def compare(old, new):
                 remaining=list((before & after).elements()))
 
 
-def database():
-    folder = Path(os.environ.get('EDA_PILOT_MEMORY') or Path.home()/'.eda-pilot'/'memory')
+def database(readonly=False):
+    folder = memory_home()
+    if readonly:
+        path = folder/'evidence.sqlite3'
+        db = sqlite3.connect(path.as_uri()+'?mode=ro', uri=True, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
     folder.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(folder/'evidence.sqlite3', timeout=10)
     db.row_factory = sqlite3.Row
@@ -224,7 +231,7 @@ def live_snapshot(folder, session, out):
     return current
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest='cmd', required=True)
     p = sub.add_parser('capture')
@@ -256,8 +263,23 @@ def main():
     p = sub.add_parser('show')
     p.add_argument('case')
     sub.add_parser('history')
-    args = parser.parse_args()
-    db = database()
+    sub.add_parser('pending', help='只读列出有待审线索且从未审核的案例')
+    args = parser.parse_args(argv)
+    for field in ('board','page','code'):
+        value = getattr(args,field,None)
+        if value is not None:
+            require(all(x.strip() for x in (value if isinstance(value,list) else [value])),
+                    '板号、工程、页面和料号不可留空')
+    require(not (getattr(args,'board',None) and (getattr(args,'page',None) or getattr(args,'code',None))),
+            'PCB 板号不能与原理图页面或料号混用')
+    readonly = args.cmd in ('pending','recall','history','show')
+    if readonly and not (memory_home()/'evidence.sqlite3').exists() and args.cmd != 'show':
+        return []
+    with closing(database(readonly)) as db:
+        return execute(db, args)
+
+
+def execute(db, args):
     if args.cmd in ('compare','observe'):
         if args.cmd == 'observe':
             before = normalize(load(args.folder/'snapshot.json'))
@@ -285,6 +307,21 @@ def main():
             require(db.execute('UPDATE reviews SET active=0 WHERE id=? AND active=1',(args.id,)).rowcount,
                     '找不到有效审核记录')
         return dict(revoked=args.id)
+    if args.cmd == 'pending':
+        result = []
+        for row in db.execute("""
+          SELECT c.id, c.created, c.summary, s.data,
+            (SELECT count(*) FROM hypotheses h WHERE h.case_id=c.id) AS notes
+          FROM cases_log c JOIN samples s ON c.latest=s.id
+          WHERE NOT EXISTS (SELECT 1 FROM reviews r WHERE r.case_id=c.id)
+          ORDER BY c.rowid DESC"""):
+            report = json.loads(row['summary'])
+            sample = json.loads(row['data'])
+            count = len(report.get('candidates',[]))
+            if count or row['notes'] or report.get('changes') or sample.get('issues'):
+                result.append(dict(case=row['id'],kind=sample['kind'],created=row['created'],
+                                   notes=row['notes'],candidates=count,summary=report['summary']))
+        return result
     if args.cmd == 'history':
         return [dict(r) for r in db.execute('SELECT id,base,latest,created FROM cases_log ORDER BY rowid DESC')]
     row = db.execute('SELECT summary FROM cases_log WHERE id=?',(args.case,)).fetchone()

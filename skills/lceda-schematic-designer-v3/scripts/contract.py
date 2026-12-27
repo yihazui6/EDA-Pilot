@@ -10,7 +10,7 @@ def mapping(obj,what):
 
 def requirements(req, mandatory=False):
     mapping(req,'需求')
-    unknown=set(req)-{'summary','pins','parts','counts','packages','electrical','manual'}
+    unknown=set(req)-{'summary','pins','parts','counts','packages','electrical','manual','sources','powerRoles','powerExceptions','capabilities'}
     need(not unknown,'未识别的需求字段 '+str(sorted(unknown)))
     lines=req.get('summary',[])
     need(type(lines)==list and (not mandatory or bool(lines)),'冻结前请逐条填写 summary 需求原文')
@@ -37,6 +37,16 @@ def requirements(req, mandatory=False):
     if 'electrical' in req:
         import electrical
         electrical.validate(mapping(req['electrical'],'electrical'))
+    for key,row in mapping(req.get('sources',{}),'sources').items():
+        field(key,'sources')
+        group,_,name=key.partition('.')
+        want=req.get('electrical',{}).get(group,{})
+        need(isinstance(want,dict) and name in want and type(want[name]) in (int,float),key+' 无对应数值')
+        mapping(row,key)
+        need(row.get('kind') in ('user','datasheet','calculation','assumption') and
+             row.get('value')==want[name] and type(row.get('value')) in (int,float),key+' 来源类型或数值不匹配')
+        field(row.get('basis'),key+' 依据')
+        need(row['basis'].strip() not in ('未知','待查','已确认','TODO'),key+' 依据不足')
     digest(req)
     return req
 
@@ -78,7 +88,19 @@ def assertions(data,req):
         else:
             result['warnings'].append(dict(code='EMPTY_GROUP',message=f'无 {k} 前缀的器件，未检验 {package}'))
     for item,evidence in req.get('manual',{}).items():
-        test(bool(evidence),'MANUAL_EVIDENCE',item+' · '+(evidence or '待提供核验依据'))
+        if evidence:
+            result['warnings'].append(dict(code='MANUAL_REVIEW',message=item+' · '+evidence))
+        else:test(False,'MANUAL_EVIDENCE',item+' · 待提供核验依据')
+    for group,values in req.get('electrical',{}).items():
+        if not isinstance(values,dict):continue
+        for name,v in values.items():
+            if type(v) not in (int,float):continue
+            key=group+'.'+name
+            src=req.get('sources',{}).get(key)
+            if not src or src['kind']=='assumption':
+                why='缺少来源' if not src else '假设 · '+src['basis']
+                result['warnings'].append(dict(code='INPUT_REVIEW',message=f'{key}={v} · {why}'))
+            else:test(True,'INPUT_SOURCE',f"{key}={v} · {src['kind']} · {src['basis']}")
     return result
 
 def pins_for_selection(doc,cache,session):
@@ -121,7 +143,29 @@ def capture(data,doc,req,stage):
         if ground!=sorted({'GND'}&set(data['power'])):payload['ground']=ground
     return payload
 
-def freeze(payload,parent=None,reason=None,approval=None):
+def unverified_change(lock):
+    if not lock or lock['body']['stage']!='circuit' or not lock['parent'] or not lock['changes']:
+        return False
+    # Older repair and ordinary freeze produced identical changed circuit locks.
+    if 'trial' not in lock:return 'change' not in lock
+    # An earlier eligible trial only compared evidence at unchanged references.
+    trial=lock['trial']
+    if not trial['eligible'] or trial.get('identityBy')=='lcsc':return False
+    retained={part['lcsc'] for part in lock['body']['parts'].values()}
+    for change in lock['changes']:
+        path=change['field'].split('.')
+        if path[0]!='parts':continue
+        old=change['old']
+        if len(path)==2 and isinstance(old,dict) and old['lcsc'] in retained:return True
+        if len(path)==3 and path[2]=='lcsc' and old in retained:return True
+    return False
+
+def check_trial(lock,delta):
+    trial=lock['trial']
+    need(delta and digest(delta)==trial['delta'] and delta['eligible']==trial['eligible']
+         and delta['decision']==trial['decision'],'试修对比报告与候选不匹配')
+
+def freeze(payload,parent=None,reason=None,approval=None,*,trial_report=None):
     need(payload['requirements'].get('summary'),'冻结前请列出需求 summary')
     delta=changes(parent,payload) if parent else []
     chain=dict(parent=parent['digest'] if parent else None,reason=reason,changes=delta,body=payload)
@@ -129,14 +173,47 @@ def freeze(payload,parent=None,reason=None,approval=None):
         need(not approval,'无对应变更，请核对父锁和已确认的变更摘要')
     if delta:
         need(reason and reason.strip() and approval==ticket(parent,payload),
-            '基线变更未批准，请先执行 diff，展示差异与理由并取得针对该版本的确认')
+            '请先执行 diff，传入匹配的变更摘要和变更理由')
+        chain['change']=approval
     if parent:
+        need(not unverified_change(parent),'旧版变更锁无法核实试修结论，请从原版重新生成')
+        if 'trial' in parent:
+            need(parent['trial']['eligible'],'试修未通过，须从保留的原版继续')
+            need(delta,'无变更请继续使用原试修候选及对比报告')
+            check_trial(parent,trial_report)
+        req=payload['requirements']
+        previous=parent['body']['requirements'].get('electrical',{})
+        for group,values in req.get('electrical',{}).items():
+            if not isinstance(values,dict):continue
+            for name,value in values.items():
+                if type(value) in (int,float) and value!=previous.get(group,{}).get(name):
+                    key=group+'.'+name
+                    need(key in req.get('sources',{}),key+' 变更须记录新数值与依据')
         need(not (parent['body']['stage']=='circuit' and payload['stage']=='selection'),'不能退回选型锁以解除电路锁')
     return dict(format='lceda-v3/lock/1',digest=digest(chain),**chain)
+
+def bind_trial(lock,delta):
+    """Bind the comparison before hashing the manifest that will contain this lock."""
+    validate_lock(lock)
+    need(lock['parent'] and 'trial' not in lock,'试修必须直接派生新锁')
+    # A trial must carry the comparison instead of an ordinary change ticket.
+    chain={k:lock[k] for k in ('parent','reason','changes','body')}
+    chain['trial']=dict(delta=digest(delta),eligible=delta['eligible'],decision=delta['decision'],
+                        identityBy='lcsc')
+    return dict(format=lock['format'],digest=digest(chain),**chain)
 
 def validate_lock(lock):
     need(type(lock)==dict and lock.get('format')=='lceda-v3/lock/1','选择了无效的基线文件')
     fields=('parent','reason','changes','body')
+    if 'change' in lock:
+        need(lock['parent'] and lock['changes'] and 'trial' not in lock
+             and lock['change']==digest([lock['parent'],lock['body']]),'变更摘要与电路不匹配')
+        fields+=('change',)
+    if 'trial' in lock:
+        fields+=('trial',)
+        trial=mapping(lock['trial'],'试修记录')
+        need(type(trial.get('eligible')) is bool and trial.get('delta') and trial.get('decision'),
+             '试修记录不完整')
     need(lock.get('digest')==digest({k:lock[k] for k in fields}),'基线摘要不匹配，禁止覆盖原锁')
     b=lock['body']
     need(b['stage'] in ('circuit','selection') and b['parts'],'缺少已锁定的器件表')
@@ -182,12 +259,18 @@ def summarize(data,doc,req,baseline):
         report['warnings'].append(dict(code='UNLOCKED',message='没有匹配的电路锁，只能离线审阅'))
     if diff:
         report['errors'].append(dict(code='LOCK_CHANGED',message=f'已锁定字段发生 {len(diff)} 处变化，需独立审核'))
+    if unverified_change(baseline):
+        report['errors'].append(dict(code='LOCK_UNVERIFIED',message='旧版变更锁无法核实试修结论，请从原版重新生成'))
+    if baseline and 'trial' in baseline and not baseline['trial']['eligible']:
+        report['errors'].append(dict(code='TRIAL_REJECTED',message=baseline['trial']['decision']+'，禁止写入'))
     for section,value in [('requirements',assertions(data,req)),('identity',data.get('identityReport',{})),
                           ('electrical',evaluate(data,req))]:
         if 'coverage' in value:report['coverage']=value['coverage']
         for k in ('errors','warnings','checks'):
             for v in value.get(k,[]):
-                report[k].append(dict(v,section=section) if isinstance(v,dict) else dict(code=section.upper(),message=str(v),section=section))
+                row=dict(v,section=section) if isinstance(v,dict) else dict(code=section.upper(),message=str(v),section=section)
+                target='errors' if row.get('code')=='MANUFACTURER_MISSING' else k
+                report[target].append(row)
     report['ok']=not report['errors']
     report['eligible']=report['ok'] and report['locked']
     return report
@@ -196,7 +279,7 @@ def markdown(report):
     def show(s):return str(s).replace('\n',' ').replace('<','&lt;').replace('>','&gt;')
     r=report
     lines=['# '+show(r['project'])+' · 绘制前核查','',
-           ('可提交用户审阅写入。' if r['eligible'] else '仅供离线讨论，禁止写入。')+
+           ('可进入写入预检。' if r['eligible'] else '仅供离线讨论，禁止写入。')+
            '仍需逐项审阅风险、未覆盖的约束和资料依据。','',
            '## 已声明需求','']+['- '+show(t) for t in r['summary']]
     if r['changes']:

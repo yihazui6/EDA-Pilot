@@ -23,7 +23,7 @@ def page(r,plan=None):
     title=esc(r['project'])
     links='<a href="review.json">核查数据</a>'
     if plan:links+='<a class="primary" href="preview.html">查看原理图 ↗</a>'
-    state='存在阻断项，禁止写入' if bad else ('可提交审阅，写入需用户授权' if ready else '仅供离线审阅')
+    state='存在阻断项，禁止写入' if bad else ('可进入写入预检' if ready else '仅供离线审阅')
     kind='bad' if bad else ('safe' if ready else 'pending')
     blocks=[f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · V3 审核</title><style>{STYLE}</style><main>',
             f'<header><div><small>立创 EDA　/　V3　·　绘制前核查</small><h1>{title}</h1></div><nav>{links}</nav></header>',
