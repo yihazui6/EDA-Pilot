@@ -81,6 +81,88 @@ def validate(data,spec):
     return frames
 
 
+def rebind(previous,data,spec):
+    """Reuse verified layout constraints and reroute only nets touched by edits."""
+    validate(previous,spec)
+    updated=deepcopy(spec)
+    updated['source']=intake.digest(data)
+    frames=validate(data,updated)
+    for module in data['modules']:
+        frame=frames.get(module['title'],{})
+        if 'parts' not in frame:continue
+        tile=geo.Tile(geo.Groups(data,module),'manual')
+        tile.notes=frame.get('notes',[])
+        moved=set()
+        terminals=set()
+        for ref in module['refs']:
+            old=previous['components'][ref]
+            req(old['geom']==data['components'][ref]['geom'],ref+' 符号几何已变化，需重新提供布局')
+            part=tile.put(ref,*frame['parts'][ref])
+            for pin,(x,y,net) in part['pins'].items():
+                terminals.add((x,y))
+                if net!=old['pins'][pin]:moved.add((x,y))
+        if not moved or not frame.get('wires'):continue
+        # Preserve every unaffected island, including the rest of a shared bus.
+        supplied={w['n'] for w in frame['wires']}
+        fixed=[w for w in frame['wires'] if trim_branches(w['path'],terminals,moved)]
+        # Optional null fields may be omitted in hand-authored layouts.
+        tile.wires=[{'flag':None,'text':None,**w} for w in fixed]
+        for p in tile.parts:
+            for pin,(x,y,net) in p['pins'].items():
+                # Unspecified nets are rebuilt by manual() as usual.
+                if (x,y) not in moved or net not in supplied:continue
+                side=p['pinInfo'][pin][1]
+                dx,dy=geo.D[side]
+                end=(x+15*dx,y+15*dy)
+                tile.end(net,end,geo.segs((x,y),end),side)
+        tile.place_flags()
+        place_rebound_labels(tile,len(fixed))
+        frame['wires']=fixed+tile.wires[len(fixed):]
+    return updated
+
+
+def trim_branches(path,terminals,moved):
+    """Detach changed leaf pins up to the nearest branch, never split a trunk."""
+    from refine import nodes
+    graph=nodes(path)
+    if not graph.keys()&moved:return True
+    if not graph.keys()&(terminals-moved):return False
+    remove=set()
+    for point in sorted(graph.keys()&moved):
+        req(len(graph[point])==1,'改接脚处于线段分支，需人工复核排版')
+        while True:
+            i,side=next(e for e in graph[point] if e[0] not in remove)
+            remove.add(i)
+            point=tuple(path[i][2-side:4-side])
+            if point in terminals or len(graph[point])!=2:break
+    path[:]=[seg for i,seg in enumerate(path) if i not in remove]
+    return bool(path)
+
+
+def place_rebound_labels(tile,fixed):
+    """Keep existing labels fixed. The full layout audit still decides feasibility."""
+    occupied=[box for p in tile.parts for box in (p['hull'],geo.cap_box(p))]
+    occupied.extend(geo.text_box(t['text'],t['x'],t['y'],5,10) for t in tile.notes)
+    occupied.extend(geo.rect(s[:2],s[2:]) for w in tile.wires for s in w['path'])
+    occupied.extend(geo.mark_box(w) for i,w in enumerate(tile.wires) if i<fixed or w['flag'])
+    for wire in tile.wires[fixed:]:
+        if not wire['text']:continue
+        size=wire['text'][3]
+        offset=min(15,geo.tw(wire['n'],size)//3)
+        choices=[wire['text']]
+        for x,y,u,v in wire['path']:
+            for a,b in ((u,v),(x,y)):
+                choices.extend(([a-4,b,8,size],[a+4,b,2,size]))
+                choices.extend([a+dx,b+dy,5,size] for dx in (0,-offset,offset) for dy in (8,-8))
+        for text in choices:
+            box=geo.text_box(wire['n'],*text)
+            if not any(geo.hit(box,other,1) for other in occupied):
+                wire['text']=text
+                occupied.append(box)
+                break
+        else:raise ValueError(wire['n']+' 无可用标注位置，保留原布局并复核改接脚')
+
+
 def manual(data,module,f):
     ctx=geo.Groups(data,module)
     tile=geo.Tile(ctx,'manual')

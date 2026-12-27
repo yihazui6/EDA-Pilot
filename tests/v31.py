@@ -215,6 +215,53 @@ class Guards(unittest.TestCase):
         with self.assertRaises(ValueError):
             board.load_checked(out/'plan',board.sha(out/'plan/manifest.json'),out/'lock.json')
 
+    def test_trial_custom_layout(self):
+        wrong,lock,base=self.wrong_pin(*cases.CACHE)
+        for mode in ('ai','hybrid'):
+            spec,before=self.job/(mode+'.json'),self.job/mode
+            self.cli('layout-template',base,spec,'--mode',mode)
+            if mode=='ai':
+                manual=board.read(spec)
+                for frame in manual['frames'].values():
+                    for w in frame['wires']:
+                        del w['text' if w['flag'] else 'flag']
+                board.save(spec,manual)
+            self.cli('plan',wrong,before,'--layout',spec,'--lock',lock,*cases.CACHE,expected=1)
+            old=board.read(spec)
+            for cmd in ('autofix','repair'):
+                with self.subTest(mode=mode,cmd=cmd):
+                    out=self.job/(cmd+mode)
+                    if cmd=='autofix':
+                        self.cli(cmd,before,out,*cases.CACHE)
+                        out=out/'trial'
+                    else:
+                        self.cli(cmd,before,DOC,out,*REQ,'--reason','修复逐脚要求')
+                    plan=out/'plan'
+                    new=board.read(plan/'layout.json')
+                    self.assertEqual(new['mode'],mode)
+                    self.assertEqual(new['source'],board.intake.digest(board.read(plan/'input.json')))
+                    self.assertNotEqual(new['source'],old['source'])
+                    for name,frame in old['frames'].items():
+                        for key in ('box','parts','notes','anchors'):
+                            self.assertEqual(new['frames'][name].get(key),frame.get(key))
+                        for w in frame.get('wires',[]):
+                            if w['n'] not in ('KEY_NEXT','KEY_PREV'):
+                                self.assertIn(w,new['frames'][name]['wires'])
+                    self.assertEqual(board.read(plan/'circuit.json'),board.read(DOC))
+                    self.assertTrue(self.cli('check',plan)['eligible'])
+                    self.assertEqual(board.read(before/'layout.json'),old)
+
+    def test_trial_refuses_incompatible_geometry(self):
+        previous=board.intake.prepare(board.read(cases.DOC),cache=cases.CACHE[1])
+        spec=board.read(DATA/'layout-ai.json')
+        changed=copy.deepcopy(previous)
+        changed['components']['SW1']['geom']['pins'][0]['x']+=5
+        with self.assertRaisesRegex(ValueError,'符号几何'):
+            board.directed.rebind(previous,changed,spec)
+        self.assertEqual(spec,board.read(DATA/'layout-ai.json'))
+        with self.assertRaisesRegex(ValueError,'分支'):
+            board.directed.trim_branches([[0,0,0,10],[0,0,10,0]],{(0,0),(0,10)}, {(0,0)})
+
     def test_trial_evidence(self):
         # Synthetic archive for one legacy row. The rest of the fixture is unchanged.
         raw=board.read(cases.CACHE[1])

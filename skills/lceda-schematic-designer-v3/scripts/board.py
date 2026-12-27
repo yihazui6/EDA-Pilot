@@ -348,7 +348,9 @@ def repair(args,automatic=False,previous=None):
     consent.verify_lock(lock)
     plan=args.out/'plan'
     layout_file=args.before/'layout.json'
-    proposal=read(layout_file) if automatic and 'layout.json' in read(args.before/'manifest.json')['files'] else None
+    proposal=None
+    if 'layout.json' in read(args.before/'manifest.json')['files']:
+        proposal=directed.rebind(previous,data,read(layout_file))
     args.out.mkdir(parents=True,exist_ok=False)
     compile_board(data,plan,doc,req,lock,proposal,optimize=True,trial_before=args.before)
     out=args.out/'delta.json'
