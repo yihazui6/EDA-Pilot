@@ -137,6 +137,60 @@ class Guards(unittest.TestCase):
         self.cli(*args,expected=1)
         self.assertEqual(board.sha(before/'manifest.json'),old)
 
+    def wrong_pin(self, *options):
+        doc=board.read(DOC)
+        doc['components']['SW1']['pins']['1']='KEY_NEXT'
+        wrong,lock,before=[self.job/n for n in ('wrong.json','lock','before')]
+        board.save(wrong,doc)
+        self.cli('freeze',wrong,lock,'--requirements',REQ[1],*options)
+        self.cli('plan',wrong,before,'--lock',lock,*options,expected=1)
+        return wrong,lock,before
+
+    def test_trial_cannot_drop_pin_requirement(self):
+        wrong,_,before=self.wrong_pin(*cases.CACHE)
+        req=board.read(REQ[1])
+        del req['pins']['SW1.1']
+        reduced=self.job/'reduced.json'
+        board.save(reduced,req)
+        trial=self.job/'rejected'
+        result=self.cli('repair',before,wrong,trial,*cases.CACHE,'--requirements',reduced,
+                        '--reason','反例，删除硬要求',expected=1)
+        self.assertIn('保留原版',result['decision'])
+        plan,lock=trial/'plan',trial/'lock.json'
+        check=self.cli('check',plan,expected=1)
+        self.assertFalse(check['eligible'])
+        self.assertFalse(board.read(plan/'review.json')['eligible'])
+        self.assertFalse(board.read(plan/'check.json')['eligible'])
+        with self.assertRaises(ValueError):
+            board.load_checked(plan,board.sha(plan/'manifest.json'),lock)
+        with patch.object(board.native,'run') as run, patch.object(sys,'argv',list(map(str,[
+                'board','write',plan,self.job/'no-write','--session','offline00','--lock',lock,
+                '--name',board.read(plan/'plan.json')['name'],'--approved',board.sha(plan/'manifest.json')]))):
+            with self.assertRaises(ValueError):board.main()
+            run.assert_not_called()
+        self.cli('plan',wrong,self.job/'replan','--lock',lock,*cases.CACHE,expected=1)
+        self.cli('freeze',wrong,self.job/'derived','--lock',lock,*cases.CACHE,expected=1)
+
+    def test_trial_report_bound_to_candidate(self):
+        _,_,before=self.wrong_pin(*cases.CACHE)
+        dest=self.job/'fixed'
+        self.cli('autofix',before,dest,*cases.CACHE)
+        trial=dest/'trial'
+        plan,lock,delta=trial/'plan',trial/'lock.json',trial/'delta.json'
+        check=self.cli('check',plan)
+        self.assertTrue(check['eligible'])
+        loaded=board.load_checked(plan,check['review'],lock)
+        args=loaded,'offline00',self.job/'no-write',loaded['name'],plan,check['review'],lock
+        self.assertEqual(consent.write(*args)['stage'],'write')
+        original=board.read(delta)
+        self.assertEqual(original['after'],check['review'])
+        for change in (dict(decision='修改过的结论'),dict(after='0'*64)):
+            board.save(delta,dict(original,**change))
+            with self.assertRaises(ValueError):consent.write(*args)
+        delta.unlink()
+        self.cli('check',plan,expected=1)
+        with self.assertRaises(ValueError):consent.write(*args)
+
     def test_autofix_locked_pins_only(self):
         doc=board.read(DOC)
         doc['components']['SW1']['pins']['1']='KEY_NEXT'

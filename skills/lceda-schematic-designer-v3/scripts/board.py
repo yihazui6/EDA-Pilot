@@ -91,10 +91,15 @@ def summary(r,out):
                 warnings=len(r['warnings']),checks=len(r['checks']),report=str(out/'review.md'),
                 **{k:v for k,v in r.items() if k.startswith('local')})
 
-def compile_board(data,out,doc=None,requirements=None,lock=None,proposal=None,*,optimize=False,repair=False):
+def compile_board(data,out,doc=None,requirements=None,lock=None,proposal=None,*,optimize=False,repair=False,trial_before=None):
     need(not data.get('draft'),'草稿缺少真实库身份')
     doc=doc if doc is not None else data
-    report=review_files(out,doc,data,requirements or {},lock)
+    need(not lock or 'trial' not in lock,'试修锁仅用于原候选，重新排版请从原版试修')
+    if trial_before is None:
+        report=review_files(out,doc,data,requirements or {},lock)
+    else:
+        # No provisional, independently writable baseline or preview on disk.
+        report=contract.summarize(data,doc,requirements,lock)
     if report['changes']:
         raise ValueError('锁定内容发生变化，停止排版。见 '+str(out/'review.md'))
     if proposal is None:
@@ -111,11 +116,21 @@ def compile_board(data,out,doc=None,requirements=None,lock=None,proposal=None,*,
                 save(out/'layout-original.json',proposal)
                 save(out/'repair.json',dict(before=[v['errors'] for _,_,v in rows],action='四路分叉错开，另存几何方案，须重新审阅'))
                 proposal,rows=fixed
-        save(out/'layout.json',proposal)
-    save(out/'candidates.json',[dict(score=score,layout=[[f['title'],f['x'],f['y'],f['w'],f['h']] for f in p['frames']],**v) for score,p,v in rows])
     good=[i for i,t in enumerate(rows) if t[2]['ok']]
-    if not good:raise ValueError('无合格布局，保持选型与网络不变，查看 candidates.json '+str(rows[0][2]['errors'][:6]))
-    best=min(good,key=lambda i:rows[i][0])
+    best=min(good,key=lambda i:rows[i][0],default=None)
+    if trial_before is not None:
+        if best is None:
+            errors=rows[0][2]['errors'][:6] if rows else []
+            raise ValueError('原排版约束下试修失败，请保留原版并复核布局 '+str(errors))
+        issues=collect_findings(rows[best][2],report,lock,requirements,lock['body'])
+        delta=compare_trial(trial_before,lock,issues)
+        lock=contract.bind_trial(lock,delta)
+        report=review_files(out,doc,data,requirements,lock)
+    if proposal is not None:save(out/'layout.json',proposal)
+    save(out/'candidates.json',[dict(score=score,layout=[[f['title'],f['x'],f['y'],f['w'],f['h']] for f in p['frames']],**v) for score,p,v in rows])
+    if best is None:
+        errors=rows[0][2]['errors'][:6] if rows else []
+        raise ValueError('无合格布局，保持选型与网络不变，查看 candidates.json '+str(errors))
     score,plan,verdict=rows[best]
     status='V3 · 离线审阅' if report['eligible'] else 'V3 · 仅供离线讨论，禁止写入'
     plan['reviewTitle']=status+f" · {len(report['errors'])} 项阻断，{len(report['warnings'])} 项提示"
@@ -140,6 +155,10 @@ def compile_board(data,out,doc=None,requirements=None,lock=None,proposal=None,*,
     if proposal is not None:
         hashes['layout.json']=check['layoutDigest']
     save(out/'manifest.json',dict(version=3,files=hashes))
+    if trial_before is not None:
+        exclusive(out.parent/'delta.json',dict(delta,after=sha(out/'manifest.json')))
+        load_checked(out)
+        exclusive(out.parent/'lock.json',lock)
     policy=read(out/'policy-review.json')
     return dict(summary(report,out),output=str(out),findings=str(out/'findings.json'),openIssues=combined['counts'],compared=len(rows),stats=verdict['stats'],
                 review=sha(out/'manifest.json'),policy=policy,approvalRequired=False,
@@ -184,6 +203,12 @@ def load_checked(folder,approval=None,external=None,*,historical=False):
         need(not doc.get('requirements') or doc['requirements']==req,'项目内嵌需求冲突')
         if doc!=data:need(intake.digest(doc)==data['sourceDigest'],'电路与排版输入不是同一版本')
         report=contract.summarize(data,doc,req,lock)
+        if lock and 'trial' in lock:
+            path=folder.parent/'delta.json'
+            need(path.is_file(),'试修对比报告缺失')
+            delta=read(path)
+            need(delta.pop('after',None)==sha(seal) and intake.digest(delta)==lock['trial']['delta']
+                 and delta['eligible']==lock['trial']['eligible'],'试修对比报告与候选不匹配')
         stored=read(folder/'review.json')
         need(check['ok']==stored['ok'] and check['eligible']==stored['eligible'],'审阅状态不一致')
         # Allow a rules change only for read-only comparison of a sealed historical snapshot.
@@ -196,20 +221,26 @@ def load_checked(folder,approval=None,external=None,*,historical=False):
 
 def findings(folder,native_result=None):
     # Recompute from sealed inputs, never count merged check.json warnings twice.
-    import design_policy
     data=read(folder/'input.json')
     layout_result=audit.audit(data,read(folder/'plan.json'))
+    if (folder/'manifest.json').exists() and read(folder/'manifest.json')['version']==2:
+        return collect_findings(layout_result,None,None,None,None,native_result)
+    doc,req,lock=[read(folder/(k+'.json')) for k in ('circuit','requirements','baseline')]
+    report=contract.summarize(data,doc,req,lock)
+    body=contract.capture(data,doc,req,'circuit')
+    return collect_findings(layout_result,report,lock,req,body,native_result,report!=read(folder/'review.json'))
+
+def collect_findings(layout_result,report,lock,req,body,native_result=None,rules_changed=False):
+    import design_policy
     rows=[]
     def add(stage,level,message,code='',refs=None):
         rows.append(dict(stage=stage,priority=level,code=code,refs=refs or [],
                          message=message,status='待处理'))
     result=dict(issues=rows,hardware='未实测',native='未比对',coverage=None)
-    if (folder/'manifest.json').exists() and read(folder/'manifest.json')['version']==2:
+    if report is None:
         add('设计','P1','V2 仅比对快照，缺少 V3 设计依据')
     else:
-        doc,req,lock=[read(folder/(k+'.json')) for k in ('circuit','requirements','baseline')]
-        report=contract.summarize(data,doc,req,lock)
-        result.update(coverage=report.get('coverage'),rulesChanged=report!=read(folder/'review.json'),
+        result.update(coverage=report.get('coverage'),rulesChanged=rules_changed,
                       changes=lock.get('changes',[]) if lock else [],sources=req.get('sources',{}))
         for key in ('errors','warnings'):
             for row in report[key]:
@@ -217,7 +248,7 @@ def findings(folder,native_result=None):
                 priority='P1' if row.get('section') in ('electrical','requirements') or code=='LIBRARY_VALUE_UNVERIFIED' else 'P2'
                 add(row.get('section','设计'),'P0' if key=='errors' else priority,row['message'],code,row.get('refs'))
                 rows[-1].update({k:row[k] for k in ('source','evidence') if k in row})
-        policy=design_policy.inspect(contract.capture(data,doc,req,'circuit'))
+        policy=design_policy.inspect(body)
         for msg in policy['errors']:add('规则','P0',msg)
         for msg in policy['notices']:add('规则','P3',msg)
     for msg in layout_result['errors']:add('图面','P0',msg)
@@ -286,30 +317,37 @@ def repair(args,automatic=False):
     body=contract.capture(data,doc,req,'circuit')
     need(parent['body']['stage']=='circuit','试修需要完整电路锁')
     need(parent['body']['project']==body['project'],'候选工程与原项目不符')
-    need(contract.changes(parent,body),'无变更，停止重复试修')
+    changes=contract.changes(parent,body)
+    need(changes,'无变更，停止重复试修')
     if automatic:
         need(all(x['field'].startswith('parts.') and '.pins.' in x['field']
-                 for x in contract.changes(parent,body)),'库或其他字段发生变化，保留原版')
+                 for x in changes),'库或其他字段发生变化，保留原版')
     lock=contract.freeze(body,parent,args.reason,contract.ticket(parent,body))
     consent.verify_lock(lock)
-    args.out.mkdir(parents=True,exist_ok=False)
-    exclusive(args.out/'lock.json',lock)
     plan=args.out/'plan'
     layout_file=args.before/'layout.json'
     proposal=read(layout_file) if automatic and 'layout.json' in read(args.before/'manifest.json')['files'] else None
-    compile_board(data,plan,doc,req,lock,proposal,optimize=True)
-    return recheck(args.before,plan,args.out/'delta.json')
+    args.out.mkdir(parents=True,exist_ok=False)
+    compile_board(data,plan,doc,req,lock,proposal,optimize=True,trial_before=args.before)
+    out=args.out/'delta.json'
+    return trial_summary(read(out),out)
 
 def recheck(before,after,out):
     """Re-audit both versions. Never declare success just because a rule stopped firing."""
-    load_checked(before,historical=True)
     load_checked(after)
-    base,trial=[read(f/'baseline.json') for f in (before,after)]
+    result=compare_trial(before,read(after/'baseline.json'),findings(after))
+    result['after']=sha(after/'manifest.json')
+    exclusive(out,result)
+    return trial_summary(result,out)
+
+def compare_trial(before,trial,new):
+    load_checked(before,historical=True)
+    base=read(before/'baseline.json')
     need(base and trial and base['body']['stage']==trial['body']['stage']=='circuit'
          and base['body']['project']==trial['body']['project']
          and (base==trial or (trial['parent']==base['digest'] and
               trial['changes']==contract.changes(base,trial['body']))),'须使用同一电路锁或直接派生版本')
-    old,new=findings(before),findings(after)
+    old=findings(before)
     def index(report):
         return {intake.digest(row):row for row in report['issues']}
     a,b=index(old),index(new)
@@ -321,16 +359,23 @@ def recheck(before,after,out):
     added=[b[k] for k in b.keys()-a.keys()]
     risk=any(x['priority'] in ('P0','P1') for x in added)
     blocked=bool(lost or changed or risk or new['counts']['P0'])
+    pins_fixed=any(x['code']=='PIN_REQUIRED' for x in a.values()) and not any(
+        x['code']=='PIN_REQUIRED' for x in b.values())
+    improved=not blocked and (pins_fixed or a.keys()>b.keys())
     decision='保留原版，候选待核' if blocked else '未证实改善，保留原版'
-    if not blocked and a.keys()>b.keys():decision='候选有改善，复核消失项'
-    if not blocked and not added and any(x['code']=='PIN_REQUIRED' for x in a.values()):
+    if improved:decision='候选有改善，复核消失项'
+    if improved and pins_fixed:
         decision='逐脚要求复测通过，其他项另核'
-    result=dict(decision=decision,changedRequirements=changed,newRisk=risk,before=sha(before/'manifest.json'),after=sha(after/'manifest.json'),
-                lostProfiles=lost,issues=rows,counts=new['counts'],hardware='未实测')
-    exclusive(out,result)
-    return dict(ok=not blocked,decision=decision,needsReview=bool(rows or lost or changed),openIssues=new['counts'],lostProfiles=lost,
-                blockers=[x for x in new['issues'] if x['priority']=='P0'],
-                compare=str(out),removedOrChanged=len(a.keys()-b.keys()),newOrChanged=len(b.keys()-a.keys()))
+    return dict(decision=decision,eligible=improved,changedRequirements=changed,newRisk=risk,
+                before=sha(before/'manifest.json'),lostProfiles=lost,issues=rows,counts=new['counts'],
+                hardware='未实测',blockers=[x for x in new['issues'] if x['priority']=='P0'],
+                removedOrChanged=len(a.keys()-b.keys()),newOrChanged=len(b.keys()-a.keys()))
+
+def trial_summary(delta,out):
+    return dict(ok=delta['eligible'],eligible=delta['eligible'],decision=delta['decision'],
+                needsReview=bool(not delta['eligible'] or delta['issues']),openIssues=delta['counts'],
+                lostProfiles=delta['lostProfiles'],blockers=delta['blockers'],compare=str(out),
+                removedOrChanged=delta['removedOrChanged'],newOrChanged=delta['newOrChanged'])
 
 def verify_file(plan,snap,out,source=None,folder=None):
     from verify import compare

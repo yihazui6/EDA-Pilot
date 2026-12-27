@@ -153,6 +153,7 @@ def freeze(payload,parent=None,reason=None,approval=None):
         need(reason and reason.strip() and approval==ticket(parent,payload),
             '请先执行 diff，传入匹配的变更摘要和变更理由')
     if parent:
+        need(parent.get('trial',{}).get('eligible',True),'试修未通过，须从保留的原版继续')
         req=payload['requirements']
         previous=parent['body']['requirements'].get('electrical',{})
         for group,values in req.get('electrical',{}).items():
@@ -164,9 +165,22 @@ def freeze(payload,parent=None,reason=None,approval=None):
         need(not (parent['body']['stage']=='circuit' and payload['stage']=='selection'),'不能退回选型锁以解除电路锁')
     return dict(format='lceda-v3/lock/1',digest=digest(chain),**chain)
 
+def bind_trial(lock,delta):
+    """Bind the comparison before hashing the manifest that will contain this lock."""
+    validate_lock(lock)
+    need(lock['parent'] and 'trial' not in lock,'试修必须直接派生新锁')
+    chain={k:lock[k] for k in ('parent','reason','changes','body')}
+    chain['trial']=dict(delta=digest(delta),eligible=delta['eligible'],decision=delta['decision'])
+    return dict(format=lock['format'],digest=digest(chain),**chain)
+
 def validate_lock(lock):
     need(type(lock)==dict and lock.get('format')=='lceda-v3/lock/1','选择了无效的基线文件')
     fields=('parent','reason','changes','body')
+    if 'trial' in lock:
+        fields+=('trial',)
+        trial=mapping(lock['trial'],'试修记录')
+        need(type(trial.get('eligible')) is bool and trial.get('delta') and trial.get('decision'),
+             '试修记录不完整')
     need(lock.get('digest')==digest({k:lock[k] for k in fields}),'基线摘要不匹配，禁止覆盖原锁')
     b=lock['body']
     need(b['stage'] in ('circuit','selection') and b['parts'],'缺少已锁定的器件表')
@@ -212,6 +226,8 @@ def summarize(data,doc,req,baseline):
         report['warnings'].append(dict(code='UNLOCKED',message='没有匹配的电路锁，只能离线审阅'))
     if diff:
         report['errors'].append(dict(code='LOCK_CHANGED',message=f'已锁定字段发生 {len(diff)} 处变化，需独立审核'))
+    if baseline and 'trial' in baseline and not baseline['trial']['eligible']:
+        report['errors'].append(dict(code='TRIAL_REJECTED',message=baseline['trial']['decision']+'，禁止写入'))
     for section,value in [('requirements',assertions(data,req)),('identity',data.get('identityReport',{})),
                           ('electrical',evaluate(data,req))]:
         if 'coverage' in value:report['coverage']=value['coverage']
