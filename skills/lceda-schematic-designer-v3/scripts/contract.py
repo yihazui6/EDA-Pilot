@@ -143,21 +143,37 @@ def capture(data,doc,req,stage):
         if ground!=sorted({'GND'}&set(data['power'])):payload['ground']=ground
     return payload
 
+IDENTITY_FIELDS=('manufacturerPart','manufacturer','libraryName','libraryPartName','libraryValue',
+                 'model','package','library','device','symbol','footprint')
+
+def evidence_changes(old,new):
+    """A retained catalogue code may gain evidence, but must keep every known value."""
+    fields=[k for k in IDENTITY_FIELDS if old.get(k) and old[k]!=new.get(k)]
+    fields.extend('ratings.'+k for k,v in old.get('ratings',{}).items()
+                  if v and v!=new.get('ratings',{}).get(k))
+    return fields
+
 def unverified_change(lock):
     if not lock or lock['body']['stage']!='circuit' or not lock['parent'] or not lock['changes']:
         return False
     # Older repair and ordinary freeze produced identical changed circuit locks.
     if 'trial' not in lock:return 'change' not in lock
-    # An earlier eligible trial only compared evidence at unchanged references.
+    # Older trials checked only unchanged references, then only presence by code.
     trial=lock['trial']
-    if not trial['eligible'] or trial.get('identityBy')=='lcsc':return False
-    retained={part['lcsc'] for part in lock['body']['parts'].values()}
+    if not trial['eligible'] or trial.get('identityBy')=='lcsc-values':return False
+    retained={part['lcsc']:part for part in lock['body']['parts'].values()}
+    replaced={c['field'].split('.')[1] for c in lock['changes']
+              if re.fullmatch(r'parts\.[^.]+\.lcsc',c['field'])}
     for change in lock['changes']:
-        path=change['field'].split('.')
+        path=change['field'].split('.',3)
         if path[0]!='parts':continue
         old=change['old']
-        if len(path)==2 and isinstance(old,dict) and old['lcsc'] in retained:return True
+        if len(path)==2 and isinstance(old,dict) and old['lcsc'] in retained:
+            if trial.get('identityBy')!='lcsc' or evidence_changes(old,retained[old['lcsc']]):return True
         if len(path)==3 and path[2]=='lcsc' and old in retained:return True
+        if len(path)>=3 and path[1] in replaced:continue
+        if len(path)>=3 and path[2] in (*IDENTITY_FIELDS,'ratings') and old and old!='<缺少>':
+            return True
     return False
 
 def check_trial(lock,delta):
@@ -199,7 +215,7 @@ def bind_trial(lock,delta):
     # A trial must carry the comparison instead of an ordinary change ticket.
     chain={k:lock[k] for k in ('parent','reason','changes','body')}
     chain['trial']=dict(delta=digest(delta),eligible=delta['eligible'],decision=delta['decision'],
-                        identityBy='lcsc')
+                        identityBy='lcsc-values')
     return dict(format=lock['format'],digest=digest(chain),**chain)
 
 def validate_lock(lock):
