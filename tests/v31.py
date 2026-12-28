@@ -1,4 +1,4 @@
-"""Offline V3.1 checks. No real dialog acceptance, EDA session or production log."""
+"""Offline schematic V3.2 checks. Keep the v31 entry point for existing callers."""
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -280,6 +280,79 @@ class Guards(unittest.TestCase):
         with self.assertRaises(ValueError):
             board.load_checked(out/'plan',board.sha(out/'plan/manifest.json'),out/'lock.json')
 
+    def test_trial_conflicting_evidence(self):
+        _,_,before=self.wrong_pin(*cases.CACHE)
+        original=board.sha(before/'manifest.json')
+        stale=self.job/'conflict.json'
+        for key,value in (('Voltage Rating','16V'),('manufacturer','fixture'),
+                          ('Tolerance','±10%')):
+            with self.subTest(key=key):
+                cache=board.read(cases.CACHE[1])
+                row=cache['rows']['C86295']
+                (row if key=='manufacturer' else row['ratings'])[key]=value
+                cache['sha256']=board.intake.digest(cache['rows'])
+                board.save(stale,cache)
+                out=self.job/key
+                result=self.cli('repair',before,DOC,out,'--cache',stale,'--requirements',REQ[1],
+                                '--reason','仅修按键接线',expected=1)
+                self.assertIn(key,result['error'])
+                self.assertIn('C86295',result['error'])
+                self.assertFalse(out.exists())
+        # New evidence is fine when it does not replace an existing value.
+        cache=board.read(cases.CACHE[1])
+        cache['rows']['C86295']['ratings']['extra']='fixture'
+        cache['sha256']=board.intake.digest(cache['rows'])
+        board.save(stale,cache)
+        trial=self.job/'added'
+        self.cli('repair',before,DOC,trial,'--cache',stale,'--requirements',REQ[1],
+                 '--reason','修复引脚并补充额定值')
+        self.assertTrue(self.cli('check',trial/'plan')['eligible'])
+        self.assertEqual(board.sha(before/'manifest.json'),original)
+
+    def test_previous_trial_evidence(self):
+        # Use the earlier lock format that only checked non-empty values.
+        _,lock=self.chain()
+        parent=board.read(lock)
+        def legacy(body):
+            chain=dict(parent=parent['digest'],reason='fixture',body=body,
+                       changes=contract.changes(parent,body),
+                       trial=dict(eligible=True,decision='fixture',delta='fixture',identityBy='lcsc'))
+            return contract.validate_lock(dict(format=parent['format'],digest=board.intake.digest(chain),**chain))
+        body=copy.deepcopy(parent['body'])
+        parts=body['parts']
+        parts['SW1']['pins']['1']='KEY_NEXT'
+        self.assertFalse(contract.unverified_change(legacy(body)))
+        parts['C1']['ratings']['Voltage Rating']='16V'
+        unsafe=legacy(body)
+        self.assertTrue(contract.unverified_change(unsafe))
+        with self.assertRaisesRegex(ValueError,'旧版变更锁'):contract.freeze(body,unsafe)
+        parts['C9']=parts.pop('C1')
+        self.assertTrue(contract.unverified_change(legacy(body)))
+        parts['C9']['ratings']['Voltage Rating']='10V'
+        self.assertFalse(contract.unverified_change(legacy(body)))
+        # A different part with a different catalogue code can have different ratings.
+        parts['C1']=parts.pop('C9')
+        parts['C1']['lcsc']='C999999'
+        parts['C1']['ratings']['Voltage Rating']='16V'
+        self.assertFalse(contract.unverified_change(legacy(body)))
+
+    def test_recheck_conflicting_evidence(self):
+        _,lock,before=self.wrong_pin(*cases.CACHE)
+        cache=board.read(cases.CACHE[1])
+        cache['rows']['C86295']['ratings']['Voltage Rating']='16V'
+        cache['sha256']=board.intake.digest(cache['rows'])
+        stale=self.job/'stale.json'
+        board.save(stale,cache)
+        after,updated=self.job/'after',self.job/'updated'
+        args=['--cache',stale,'--lock',lock]
+        diff=self.cli('diff',DOC,*args,expected=1)
+        self.cli('freeze',DOC,updated,*args,'--change',diff['change'],'--reason','另行变更')
+        self.cli('plan',DOC,after,'--cache',stale,'--lock',updated)
+        out=self.job/'delta.json'
+        result=self.cli('recheck',before,after,out,expected=1)
+        self.assertIn('Voltage Rating',result['error'])
+        self.assertFalse(out.exists())
+
     def test_trial_renumber_preserves_evidence(self):
         _,_,before=self.wrong_pin(*cases.CACHE)
         old=board.read(before/'input.json')['components']['C1']
@@ -288,18 +361,19 @@ class Guards(unittest.TestCase):
         edit,trial,stale=self.job/'edit.json',self.job/'trial',self.job/'stale.json'
         board.save(edit,doc)
         opts=['--requirements',REQ[1],'--reason','纠正按键并重排位号']
-        for missing in ('manufacturerPart','Voltage Rating'):
-            with self.subTest(missing=missing):
+        for key in ('manufacturerPart','Voltage Rating','Tolerance'):
+            with self.subTest(key=key):
                 cache=board.read(cases.CACHE[1])
                 row=cache['rows'][old['lcsc']]
-                if missing=='manufacturerPart':row['metadataSource']='legacy'
-                else:del row['ratings'][missing]
+                if key=='manufacturerPart':row['metadataSource']='legacy'
+                elif key=='Tolerance':row['ratings'][key]='±10%'
+                else:del row['ratings'][key]
                 cache['sha256']=board.intake.digest(cache['rows'])
                 board.save(stale,cache)
-                out=self.job/missing
+                out=self.job/key
                 r=self.cli('repair',before,edit,out,*opts,'--cache',stale,expected=1)
                 self.assertIn('C9',r['error'])
-                self.assertIn(missing,r['error'])
+                self.assertIn(key,r['error'])
                 self.assertFalse(out.exists())
         self.cli('repair',before,edit,trial,*opts,*cases.CACHE)
         new=board.read(trial/'plan/input.json')['components']['C9']

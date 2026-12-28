@@ -27,6 +27,14 @@ Invoke-Item "$job/review.html"
 - **`preview.html`** 用于查看器件位置、网络标签和分区。示例应有 15 个器件、34 个引脚、6 个网络。
 - **`review.html`** 用于核对[设计需求](skills/lceda-schematic-designer-v3/assets/requirements.json)和检查结果。示例尚未锁定选型与连接，出现未锁定提示属于预期，不能直接写入工程。
 
+## 原理图 V3.2
+
+[自动绘制](skills/lceda-schematic-designer-v3/references/v31.md)沿用用户指定的器件和网络，连续完成选型、逐脚核对和排版。仅要求审图或预览时不会写入工程。原生交付仍须核对电路锁、预览清单和独立空白会话。
+
+- 在 [电气检查](skills/lceda-schematic-designer-v3/references/electrical.md) 中记录参数来源，按 `findings.json` 里的 P0～P3 分级复核风险。P0 阻断写入。
+- 用 `autofix` 恢复锁定的引脚要求，用 `repair` 试修副本。对照 `delta.json` 核实修改、残留问题和检查覆盖范围。保留同一立创料号时，已有器件依据缺失或冲突会阻断试修。
+- 从分步确认流程迁移时，旧命令中的 `--mode` 和 `--confirm-window` 只为兼容保留。示例、手册和回归脚本沿用原有的 `v31` 文件名。
+
 ## 安装到智能体
 
 将 [V3 技能目录](skills/lceda-schematic-designer-v3) 整体复制到支持 Skill 的智能体的技能目录，保留文件夹名和内部文件。以 Codex 为例，在仓库根目录执行以下 PowerShell 命令。
@@ -97,10 +105,11 @@ python -B -X utf8 scripts/modules/discover.py 温湿度
 
 ## 运行测试
 
-在仓库根目录运行以下命令。七组测试都应以 `OK` 结束。
+在仓库根目录运行以下命令。八组测试都应以 `OK` 结束。
 
 ```powershell
 python -B -X utf8 tests/cases.py
+python -B -X utf8 tests/v31.py
 python -B -X utf8 tests/memory.py
 python -B -X utf8 tests/portable.py
 python -B -X utf8 tests/local_tools.py
@@ -126,7 +135,3 @@ python -B -X utf8 tests/test_model_eval.py
 仓库公开供审阅，开源许可证待确认。第三方资料权利归各自权利人。
 
 [目标验收表](docs/acceptance.md) · #嘉立创EDA AI生态热身赛
-
-## V3.1
-
-[自动绘制与电源规范](skills/lceda-schematic-designer-v3/references/v31.md)按任务范围连续执行，保留版本和电气检查。离线回归用 python -B -X utf8 tests/v31.py。

@@ -27,9 +27,9 @@
 
 每份记录写明编号、日期、代码 SHA、系统、Python / EDA / 模型版本、输入来源及摘要、操作命令、期望和实际、异常、人工修改、可公开证据和结论。无法复验写明原因。禁止用离线结果代替实机或生产验证。
 
-## V3.1
+## 原理图 V3.2
 
-[自动绘制与电源规范](../skills/lceda-schematic-designer-v3/references/v31.md)按任务范围连续执行，保留版本和电气检查。离线回归用 python -B -X utf8 tests/v31.py。
+[自动绘制与电源规范](../skills/lceda-schematic-designer-v3/references/v31.md)按任务范围连续执行，保留版本和电气检查。沿用离线回归入口 `python -B -X utf8 tests/v31.py`。
 
 |专项|通过条件|离线用例|
 |---|---|---|
@@ -39,5 +39,6 @@
 |USB 压降|区分串联二极管压降未填、显式零值、已知压降和直接供电。未知时不估算功耗，输入上限已不足时仍阻断|test_usb_diode_drop_unknown|
 |指定布局|两种试修方式保留自主和混合模板约束，冲突停下并保留原件|test_trial_custom_layout、test_trial_refuses_incompatible_geometry|
 |器件证据|同源档案可复用。位号变更后同料号仍须保留厂商料号和额定值。证据缺失或变动时拦截|test_trial_evidence、test_trial_no_improvement_and_stale_cache、test_trial_renumber_preserves_evidence|
+|同料号属性冲突|修正接线时，原有厂商、耐压或容差冲突须阻断。允许补充新字段。复核旧候选和单独对比时也要检查已记录的冲突|test_trial_conflicting_evidence、test_previous_trial_evidence、test_recheck_conflicting_evidence|
 
 本组仅验证离线和模拟预检，原生重开、DRC 和实板仍需独立验证。

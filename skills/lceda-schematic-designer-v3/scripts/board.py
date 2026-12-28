@@ -273,18 +273,17 @@ def check_evidence(args):
     return previous
 
 def check_identity(previous,data):
-    need(set(previous.get('evidenceSHA256',[]))<=set(data['evidenceSHA256']),'试修器件档案已变化')
+    need(set(previous.get('evidenceSHA256',[]))<=set(data.get('evidenceSHA256',[])),'试修器件档案已变化')
     # intake resolves a single library row per LCSC code, shared by every ref.
     by_code={part['lcsc']:part for part in previous['components'].values()}
     for ref,part in data['components'].items():
         old=by_code.get(part['lcsc'])
         if not old:continue
-        fields=('manufacturerPart','manufacturer','libraryName','libraryPartName','libraryValue')
-        lost=[k for k in fields if old.get(k) and not part.get(k)]
-        lost.extend(k for k in old.get('ratings',{}) if not part['ratings'].get(k))
-        need(not lost and not (old.get('metadataSource') in ('archive','official')
-                               and part['metadataSource']=='legacy'),
-             ref+' 试修丢失器件依据，请核对缓存或 --evidence '+str(lost))
+        conflicts=contract.evidence_changes(old,part)
+        if old.get('metadataSource') in ('archive','official') and part.get('metadataSource') not in ('archive','official'):
+            conflicts.append('metadataSource')
+        need(not conflicts,f"{ref} {part['lcsc']} 试修丢失器件依据或原值冲突，请核对缓存或 --evidence "+
+             '、'.join(conflicts))
 
 def autofix(args):
     """Only restore explicit, locked pin targets. Never infer a net from a warning."""
@@ -369,6 +368,9 @@ def recheck(before,after,out):
     trial=read(after/'baseline.json')
     load_checked(after,historical=contract.unverified_change(trial))
     result=compare_trial(before,trial,findings(after))
+    if result['eligible']:
+        # A separate diff/freeze can also produce the second preview.
+        check_identity(read(before/'input.json'),read(after/'input.json'))
     result['after']=sha(after/'manifest.json')
     exclusive(out,result)
     return trial_summary(result,out)
