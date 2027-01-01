@@ -6,6 +6,7 @@ library IDs are checked for internal consistency, never expanded by guessing.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+import gpio_labels
 from decimal import Decimal
 from itertools import pairwise
 import json
@@ -142,7 +143,16 @@ def _check_wires(plan, snapshot, check, stats):
         check(pt not in flags, f'同一点有重复电源标记 {pt}')
         flags[pt] = f
 
-    for i, item in enumerate(plan['wires']):
+    expected_wires = gpio_labels.expand(plan['wires'])
+    shorts = 0
+    for i, item in enumerate(expected_wires):
+        if item.get('short'):
+            x,y = item['short']
+            short = flags.pop((x,y),None) or {}
+            points = [(pin.get('X'),pin.get('Y')) for pin in short.get('pins', [])]
+            check(short.get('ComponentType')=='short_symbol' and len(points)==2
+                  and set(points)=={(x-10,y),(x+10,y)}, f"缺失或错位的短接符 {item['n']} {(x,y)}")
+            shorts += 1
         name = item['n']
         key, _ = _geometry(item['path'])
         label = f'线岛 {i} {name} {key[0]}'
@@ -160,7 +170,14 @@ def _check_wires(plan, snapshot, check, stats):
         expected = ('ground' if name in plan.get('ground',['GND']) else 'power') if name in plan['power'] else None
         check((flag[2] if flag else None) == expected, f'{label} 标注与网络类别不符')
         if text:
-            check(_attr(attr, name, *text), f'{label} 可见网名、锚点、方向、对齐或字号不符', 'drawing')
+            if snapshot.get('netLabelStyle')=='default':
+                x,y,align = item.get('labelAnchor',text[:3])
+                valid = (attr.get('ValueVisible') is True and not attr.get('KeyVisible')
+                         and _at(attr,x,y) and attr.get('AlignMode')==align and attr.get('Rotation') in (None,0)
+                         and not any(attr.get(k) for k in ('FontSize','Color','Bold','FontFamily')))
+            else:  # Preserve checks against historical snapshots.
+                valid = _attr(attr, name, *text)
+            check(valid, f'{label} 网名可见性、位置或样式不符', 'drawing')
             labels += int(attr.get('ValueVisible') is True and expected is None)
         power_labels += int(expected is not None and attr.get('ValueVisible') is True)
         if flag:
@@ -182,7 +199,7 @@ def _check_wires(plan, snapshot, check, stats):
     check(not actual, f'多余或路径不同的线岛 {len(actual)} 个，示例 {[w["Net"] for w in list(actual.values())[:5]]}')
     check(not flags, f'多余电源标记 {len(flags)} 个，示例 {list(flags)[:5]}')
     stats.update(wires=len(snapshot['wires']), segments=segs, comparedWires=matched,
-                 flags=len(snapshot['symbols']), signalLabels=labels, powerLabels=power_labels)
+                 flags=len(snapshot['symbols'])-shorts, shorts=shorts, signalLabels=labels, powerLabels=power_labels)
 
 
 def _index(items, key, group, check):
@@ -230,6 +247,8 @@ def _check_parts(plan, snapshot, net, check, stats, limits):
     _same_keys(expected, parts, '原生位号', check)
     _same_keys(expected, listing, '网表位号', check)
     identifiers, nets = {}, set()
+    aliases = gpio_labels.aliases(plan)
+    representatives = {}
     pins = nc = marker_diff = pin_diff = shifted = omitted = checked = equivalent = 0
     for ref in sorted(expected.keys() & parts.keys() & listing.keys()):
         p, obj, entry = expected[ref], parts[ref], listing[ref]
@@ -312,7 +331,10 @@ def _check_parts(plan, snapshot, net, check, stats, limits):
                 electrical(False, f'{ref}.{num} 原生 NC 状态不符')
             if netname:
                 nets.add(netname)
-            if link.get('netUnresolved') or not isinstance(netname, str) or (netname or None) != name:
+            if name and name in aliases.values():
+                electrical(representatives.setdefault(name,netname)==netname,
+                           f'{name} 短接符两侧没有合并至同一网络')
+            if link.get('netUnresolved') or not isinstance(netname, str) or (aliases.get(netname,netname) or None) != name:
                 pin_diff += 1
                 electrical(False, f'{ref}.{num} 逐脚网名差异或未解析 {netname!r} / {name!r}')
     stats.update(parts=len(parts), netlistParts=len(listing), pins=pins, nc=nc, nets=len(nets),

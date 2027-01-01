@@ -30,7 +30,7 @@ for(const c of await pc.getAll()){
         parts.push({ref:b.Designator,nc:Object.fromEntries(ps.map(p=>[p.PinNumber,!!p.NoConnected])),pins:ps,
                     info:b,attrs:(await attrs(id)).filter(v=>v.ValueVisible||v.KeyVisible||v.Key==='Value')});
     }else if(typ==='sheet')misc.push({...b,props:c.getState_OtherProperty()});
-    else symbols.push({...b,attrs:(await attrs(id)).filter(v=>v.Key==='NET'||v.ValueVisible)});
+    else symbols.push({...b,...(typ==='short_symbol'?{pins:await pins(id)}:{}),attrs:(await attrs(id)).filter(v=>v.Key==='NET'||v.ValueVisible)});
 }
 const wires=[];
 for(const w of await wa.getAll())wires.push({...st(w,'PrimitiveId Line Net Color'),attrs:await attrs(w.getState_PrimitiveId())});
@@ -41,4 +41,4 @@ let drc;
 try{drc=await eda.sch_Drc.check(true,false,true)}catch(err){drc=String(err)}
 await guard();
 const svg=await eda.sch_ManufactureData.getSvgFile();
-return {saved:true,closed,activeTab,doc,info,parts,symbols,misc,wires,texts,rectangles,net,drc,svg:await svg?.text()};
+return {netLabelStyle:'default',saved:true,closed,activeTab,doc,info,parts,symbols,misc,wires,texts,rectangles,net,drc,svg:await svg?.text()};

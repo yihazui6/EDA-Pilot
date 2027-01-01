@@ -7,6 +7,7 @@ or shuts down the host. A failure leaves evidence and a quarantined draft.
 from __future__ import annotations
 
 import hashlib
+import gpio_labels
 import json
 from pathlib import Path
 import re
@@ -59,6 +60,7 @@ def _preflight(plan, title):
             point(x,y,key+'.'+str(num))
             _require((x,y) not in terminals, f'{key}.{num} 和其他脚重叠')
             terminals[x,y]=n
+    gpio_labels.aliases(plan)
     touched = set()
     for i,w in enumerate(wires):
         flag, label = w.get('flag'), w.get('text')
@@ -150,7 +152,7 @@ def run(plan:dict, session:str, out:Path, project_name:str, *,folder=None,manife
     with (out/'preflight.json').open('x',encoding='utf8') as record:
         json.dump(preflight,record)
     parts=plan['parts']
-    wires=plan['wires']
+    wires=gpio_labels.expand(plan['wires'])
     ctx=dict(title=project_name,versioned=versioned, layout=plan['name'], size=plan['sheet'], w=plan['width'],
              h=plan['height'], parts=len(parts), wires=len(wires),
              power=sorted(set(plan.get('power',[]))|{w['n'] for w in wires if w.get('flag')}),

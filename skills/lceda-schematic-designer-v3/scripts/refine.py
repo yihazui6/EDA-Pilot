@@ -23,7 +23,7 @@ def closer(plan):
         px,py,net=next(iter(p['pins'].values()))
         if not net or net in plan['power']:continue
         group=[(i,w) for i,w in enumerate(plan['wires'])
-               if w['n']==net and w['frame']==p['frame'] and w.get('text')]
+               if w['n']==net and w['frame']==p['frame'] and w.get('text') and not w.get('gpio')]
         if len(group)!=2:continue
         for index,stub in group:
             if (px,py) not in nodes(stub['path']):continue

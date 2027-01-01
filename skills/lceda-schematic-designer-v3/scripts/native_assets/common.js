@@ -5,7 +5,7 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const requireV2=(test,note)=>{if(!test)throw Error(note)};
 const coordsEqual=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<.001;
 const st=(item,keys)=>Object.fromEntries(keys.split(' ').map(k=>[k,item['getState_'+k]?.()]));
-const attrs=async id=>(await at.getAll(id)).map(v=>st(v,'PrimitiveId Key Value X Y KeyVisible ValueVisible Rotation AlignMode FontSize Color'));
+const attrs=async id=>(await at.getAll(id)).map(v=>st(v,'PrimitiveId Key Value X Y KeyVisible ValueVisible Rotation AlignMode FontSize Color Bold FontFamily'));
 const pins=async id=>(await pc.getAllPinsByPrimitiveId(id)).map(v=>st(v,'PrimitiveId PinNumber PinName X Y Rotation NoConnected'));
 const pid=cfg.pid, sch=cfg.sch, page=cfg.page;
 // Change detector for the generated page body. The host updates DOCHEAD times.

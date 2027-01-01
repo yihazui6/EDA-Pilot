@@ -17,15 +17,23 @@ for(const w of data.rows){
     const i=rows.length+data.offset;
     if(rows.length%15===0)await guard();
     try{
+        if(w.short){
+            const [x,y]=w.short;
+            const mark=await pc.createShortCircuitFlag(x,y,0,false);
+            requireV2(mark?.getState_ComponentType()==='short_symbol','未创建原生短接符');
+            const pp=await pins(mark.getState_PrimitiveId());
+            requireV2(pp.length===2&&[x-10,x+10].every(u=>pp.some(pin=>pin.X===u&&pin.Y===y)),'短接符端点不匹配');
+        }
         const wire=await wa.create(w.path,w.n,'#087447',1,0);
-        requireV2(wire&&wire.getState_Net()===w.n,'导线或网名未创建');
+        // Some versions uppercase the initial wire name (e.g. nFAULT).
+        requireV2(wire&&wire.getState_Net()?.toUpperCase()===w.n.toUpperCase(),'导线或网名未创建');
         const id=wire.getState_PrimitiveId();
-        const attr=(await attrs(id)).find(t=>['Name','NET'].includes(t.Key)&&t.Value===w.n);
+        const attr=(await attrs(id)).find(t=>['Name','NET'].includes(t.Key)&&t.Value===wire.getState_Net());
         requireV2(attr,'找不到线岛网名属性');
-        const val={keyVisible:false,valueVisible:!!w.text};
+        const val={value:w.n,keyVisible:false,valueVisible:!!w.text};
         if(w.text){
-            const [x,y,alignMode,fontSize]=w.text;
-            Object.assign(val,{x,y,alignMode,fontSize,rotation:0,color:cfg.power.includes(w.n)?'#993a30':'#124e7e',bold:true});
+            const [x,y,alignMode]=w.labelAnchor || w.text; // plan size estimates clearance only
+            Object.assign(val,{x,y,alignMode,rotation:0});
         }
         requireV2(await at.modify(attr.PrimitiveId,val),'设置网名样式失败');
         let flagid;
