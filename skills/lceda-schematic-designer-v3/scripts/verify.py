@@ -152,7 +152,7 @@ def _check_wires(plan, snapshot, check, stats):
             points = [(pin.get('X'),pin.get('Y')) for pin in short.get('pins', [])]
             check(short.get('ComponentType')=='short_symbol' and len(points)==2
                   and set(points)=={(x-10,y),(x+10,y)}, f"缺失或错位的短接符 {item['n']} {(x,y)}")
-            shorts += 1
+            shorts += int(short.get('ComponentType')=='short_symbol')
         name = item['n']
         key, _ = _geometry(item['path'])
         label = f'线岛 {i} {name} {key[0]}'
@@ -247,7 +247,9 @@ def _check_parts(plan, snapshot, net, check, stats, limits):
     _same_keys(expected, parts, '原生位号', check)
     _same_keys(expected, listing, '网表位号', check)
     identifiers, nets = {}, set()
-    aliases = gpio_labels.aliases(plan)
+    bindings = gpio_labels.bindings(plan)
+    aliases = dict(bindings.values())
+    functions = set(aliases.values())
     representatives = {}
     pins = nc = marker_diff = pin_diff = shifted = omitted = checked = equivalent = 0
     for ref in sorted(expected.keys() & parts.keys() & listing.keys()):
@@ -331,12 +333,19 @@ def _check_parts(plan, snapshot, net, check, stats, limits):
                 electrical(False, f'{ref}.{num} 原生 NC 状态不符')
             if netname:
                 nets.add(netname)
-            if name and name in aliases.values():
-                electrical(representatives.setdefault(name,netname)==netname,
-                           f'{name} 短接符两侧没有合并至同一网络')
+            mismatched = False
+            if (ref,num) in bindings:
+                port = bindings[ref,num][0]
+                if endpoint.get('PinName') != port:
+                    mismatched = True
+                    electrical(False, f"{ref}.{num} 原生端口名不符 {endpoint.get('PinName')!r} / {port}")
+            if name in functions and representatives.setdefault(name,netname)!=netname:
+                mismatched = True
+                electrical(False, f'{ref}.{num} {name} 短接符两侧没有合并至同一网络')
             if link.get('netUnresolved') or not isinstance(netname, str) or (aliases.get(netname,netname) or None) != name:
-                pin_diff += 1
+                mismatched = True
                 electrical(False, f'{ref}.{num} 逐脚网名差异或未解析 {netname!r} / {name!r}')
+            pin_diff += int(mismatched)
     stats.update(parts=len(parts), netlistParts=len(listing), pins=pins, nc=nc, nets=len(nets),
                  pinDifferences=pin_diff, markerDifferences=marker_diff, pinPositionDifferences=shifted,
                  directLibraryIDs=checked, untracedCacheIDs=len(limits['cached']),

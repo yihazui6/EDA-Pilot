@@ -136,22 +136,25 @@ class Tile:
         if n in self.ctx.power and not w['flag']:
             self.pending.append((w,pt[:2],side))
         return w
+    def gpio_arm(self,p,j):
+        gpio=io_labels.gpio_name(p,j,self.ctx.power)
+        if not gpio:return False
+        x,y,n=p['pins'][j]
+        sign=D[p['pinInfo'][j][1]][0]
+        inner=io_labels.inner_length(gpio)
+        size=io_labels.LABEL_HEIGHT
+        outer=max(30,up(tw(n,size)+10))
+        tip=x+sign*(inner+20+outer)
+        self.wires.append(dict(n=n,gpio=gpio,path=[[x,y,tip,y]],flag=None,
+                               text=[tip-sign*outer/2,y+5,5,size]))
+        return True
     def arms(self,p,ignore=()):
         # Bundle adjacent supply pins on one side and give the label a single anchor.
         group=defaultdict(list)
         for j,(x,y,n) in p['pins'].items():
             if not n or n in ignore:continue
             side=p['pinInfo'][j][1]
-            gpio=io_labels.gpio_name(p,j,self.ctx.power)
-            if gpio:
-                sign=D[side][0]
-                inner=io_labels.inner_length(gpio)
-                size=io_labels.LABEL_HEIGHT
-                outer=max(30,up(tw(n,size)+10))
-                tip=x+sign*(inner+20+outer)
-                self.wires.append(dict(n=n,gpio=gpio,path=[[x,y,tip,y]],flag=None,
-                                       text=[tip-sign*outer/2,y+5,5,size]))
-                continue
+            if self.gpio_arm(p,j):continue
             group[(side,n,x if side in ('left','right') else y)].append((x,y))
         for (side,n,_),points in group.items():
             dx,dy=D[side];chains=[]

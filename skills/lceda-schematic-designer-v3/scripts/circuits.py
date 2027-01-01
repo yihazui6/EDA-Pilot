@@ -66,6 +66,17 @@ def collect(folder,modules=None):
     require(reopening['ok'] is True and reopening['value']==b and b['saved'] is True and b['closed'] is True,'重开记录不匹配')
     require(target['pid']==b['doc']['parentProjectUuid'] and target['page']==b['doc']['uuid'],'工程页不符')
     nets=eda.canonical(b)
+    aliases={}
+    verified=True
+    if (any(w.get('gpio') for w in a.get('wires',[])) or
+            any(s.get('ComponentType')=='short_symbol' for s in b.get('symbols',[]))):
+        import gpio_labels, verify
+        # Never infer a short from two similar names or trust a stale report.
+        current=verify.compare(a,b)
+        errors=current['categories']['archive']+current['categories']['electrical']
+        require(not errors,'GPIO 归档回读不符 '+str(errors[:3]))
+        verified=current['ok']
+        aliases=gpio_labels.aliases(a)
     rows={p['ref']:p for p in b['parts']}
     require(len(rows)==len(b['parts'])==len(a['parts']) and set(rows)==set(nets),'位号不符')
     groups=[(f['title'],[p['r'] for p in a['parts'] if p['frame']==f['id']]) for f in a['frames']]
@@ -77,20 +88,24 @@ def collect(folder,modules=None):
             f['x']<=x<=f['x']+f['w'] and f['y']-f['h']<=y<=f['y']
             for x,y in zip(line[::2],line[1::2]))]
         require(len(titles)==1,'跨框或归属不明确的导线')
-        wires[titles[0]].append(dict(net=w['Net'],line=line))
+        wire=dict(net=w['Net'],line=line)
+        if w['Net'] in aliases:
+            wire['functionalNet']=aliases[w['Net']]
+        wires[titles[0]].append(wire)
     parts={}
     for p in a['parts']:
         r=p['r']
         x=rows[r]
         info=x['info']
         n=nets[r]
-        require(info['SupplierId']==p['c']==n['Supplier Part'] and p['c'] and {k:y[2] for k,y in p['pins'].items()}==n['pins'],r+' 料号或连接不符')
-        parts[r]=dict(ref=r,code=p['c'],pins=n['pins'],nc=x['nc'],identity=n,
+        logical={k:aliases.get(net,net) for k,net in n['pins'].items()}
+        require(info['SupplierId']==p['c']==n['Supplier Part'] and p['c'] and {k:y[2] for k,y in p['pins'].items()}==logical,r+' 料号或连接不符')
+        parts[r]=dict(ref=r,code=p['c'],pins=logical,nc=x['nc'],identity=n,
                       model=p['model'],library=p['lib'],device=p['d'],symbol=p['s'],footprint=p['f'],
                       value=p.get('val'),fit=p.get('fit'),x=info['X'],y=info['Y'],rotation=info['Rotation'],
                       mirror=info['Mirror'],pinXY={str(i['PinNumber']):[i['X'],i['Y']] for i in x['pins']})
     stats=v.get('stats',{})
-    passed=(v.get('ok') is True and v.get('errors')==[] and b.get('drc')==[] and
+    passed=(verified and v.get('ok') is True and v.get('errors')==[] and b.get('drc')==[] and
             stats.get('drc')==stats.get('pinDifferences')==0 and stats.get('parts')==len(parts)
             and v.get('origin',{}).get('page')==target['page'] and v['origin'].get('ok') is True)
     evidence=dict(project=target['pid'],page=target['page'],verification=v,

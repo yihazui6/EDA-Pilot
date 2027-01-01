@@ -31,6 +31,8 @@ def split(wire):
     sign = 1 if u > x else -1
     a = x + sign*length
     b = a + sign*20
+    if wire.get('text') != [(b+u)/2,y+5,5,LABEL_HEIGHT]:
+        raise ValueError(f'{name} 功能标签位置与短接符外侧引线不符')
     inner = dict(n=name, path=[[x,y,a,y]], flag=None,
                  text=[(x+a)/2,y+5,5,LABEL_HEIGHT], short=[(a+b)//2,y])
     outer = dict(n=wire['n'], path=[[b,y,u,y]], flag=None, text=wire['text'])
@@ -45,9 +47,13 @@ def split(wire):
 def expand(wires):
     return [row for w in wires for row in split(w)]
 
-def aliases(plan):
-    """Reject unintended net merges, including repeated GPIO names across MCUs."""
+def bindings(plan):
+    """Bind each port to a unique physical pin before accepting its net alias."""
     named = {w['n'].casefold() for w in plan['wires']} | {n.casefold() for n in plan['power']}
+    terminals = {}
+    for p in plan['parts']:
+        for k,pt in p['pins'].items():
+            terminals.setdefault(tuple(pt),[]).append((p,k))
     result = {}
     for w in plan['wires']:
         name = w.get('gpio')
@@ -56,11 +62,17 @@ def aliases(plan):
         inner, outer = split(w)
         x,y = inner['path'][0][:2]
         n = outer['n']
-        pins = [(p,k) for p in plan['parts'] for k,pt in p['pins'].items() if pt == [x,y,n]]
+        pins = terminals.get((x,y,n),[])
         if len(pins)!=1 or gpio_name(*pins[0], plan['power'])!=name:
             raise ValueError(f'{name} 不匹配引脚或功能网络 {n}')
+        p,k = pins[0]
+        if (p['pinInfo'][k][1]=='right') != (inner['short'][0]>x):
+            raise ValueError(f'{name} 短接符引出方向不符')
         if name.casefold() in named:
             raise ValueError(f'{name} 端口名重复或与现有网络冲突，先核查不同主控的命名')
         named.add(name.casefold())
-        result[name]=n
+        result[p['r'],k]=(name,n)
     return result
+
+def aliases(plan):
+    return dict(bindings(plan).values())

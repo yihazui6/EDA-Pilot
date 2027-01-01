@@ -46,6 +46,10 @@ function assertPins(actual,r,checkNC){
     const seen=new Set();
     for(const p of actual){
         const expected=r.pins[p.PinNumber];
+        if(checkNC && Object.prototype.hasOwnProperty.call(r.gpioPins || {},p.PinNumber)){
+            const port=r.gpioPins[p.PinNumber];
+            requireV2(p.PinName===port,r.r+'.'+p.PinNumber+' 原生端口名不符 '+p.PinName+' / '+port);
+        }
         requireV2(!seen.has(p.PinNumber)&&expected&&coordsEqual(p.X,expected[0])&&coordsEqual(p.Y,expected[1])&&
                   (!checkNC||!!p.NoConnected===(expected[2]===null)),
                   r.r+'.'+p.PinNumber+' 引脚端点或 NC 不符 '+JSON.stringify([expected,p.X,p.Y,p.NoConnected]));
