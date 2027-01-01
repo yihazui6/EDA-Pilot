@@ -62,6 +62,11 @@ def audit(data,plan):
         if w['flag']:
             test(n in data['power'] and ((n in gnd)==(w['flag'][2]=='ground')),'电源域不一致',n)
         labels.append((tag,mark_box(w),w['frame']))
+        if w.get('gpio'):
+            inner,outer=io_labels.split(w)
+            sx,sy=inner['short']
+            labels.append((tag+' IO',mark_box(inner),w['frame']))
+            bodies.append((tag+' 短接符',[sx-6,sy-3,sx+6,sy+3],w['frame']))
         hits=0;graph=defaultdict(set)
         for a,b,c,d in paths:
             s=rect((a,b),(c,d))
@@ -106,6 +111,7 @@ def audit(data,plan):
                 test(not hit(b,k,.45),'文字压线',a,n)
     for a,b,i in bodies:
         for n,k,j in segs0:
+            if a==n+' 短接符':continue  # Logical corridor is split before native writing.
             if i==j and hit(b,k,.1):
                 test(exits_own_pin(b,k,a,n.rsplit('#',1)[0],pins,directions),'线穿器件',a,n)
     for net,x in nets.items():
@@ -122,4 +128,8 @@ def audit(data,plan):
                segments=len(segs0),wireGroups=len(plan['wires']),linked=sum(w['role']=='interconnect' for w in plan['wires']),
                railParts=sum(p['role']=='rail' for p in plan['parts']),textBoxes=len(labels),
                length=sum(b[2]-b[0]+b[3]-b[1] for _,b,_ in segs0))
+    shorts=sum(bool(w.get('gpio')) for w in plan['wires'])
+    if shorts:
+        stats.update(shorts=shorts,wireGroups=len(plan['wires'])+shorts,labels=stats['labels']+shorts,
+                     segments=stats['segments']+shorts,length=stats['length']-20*shorts)
     return dict(ok=not trouble,errors=list(dict.fromkeys(trouble)),warnings=issues,stats=stats)

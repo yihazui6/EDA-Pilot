@@ -4,6 +4,7 @@ from math import isfinite
 
 import audit
 import geometry as geo
+import gpio_labels
 from geometry import req
 import intake
 import layout
@@ -33,7 +34,8 @@ def template(data,plan,mode):
         frame=dict(box=[f[k] for k in ('x','y','w','h')])
         if mode=='ai':
             frame['parts']={p['r']:[p['x'],p['y'],p['a'],p['cap']] for p in inside(plan['parts'])}
-            frame['wires']=[{k:w[k] for k in ('n','path','flag','text')} for w in inside(plan['wires'])]
+            frame['wires']=[{k:w[k] for k in ('n','path','flag','text','gpio') if k in w}
+                            for w in inside(plan['wires'])]
             frame['notes']=[{k:a[k] for k in ('x','y','text')} for a in inside(plan['notes'])]
         spec['frames'][f['title']]=frame
     return spec
@@ -111,6 +113,7 @@ def rebind(previous,data,spec):
             for pin,(x,y,net) in p['pins'].items():
                 # Unspecified nets are rebuilt by manual() as usual.
                 if (x,y) not in moved or net not in supplied:continue
+                if tile.gpio_arm(p,pin):continue
                 side=p['pinInfo'][pin][1]
                 dx,dy=geo.D[side]
                 end=(x+15*dx,y+15*dy)
@@ -144,9 +147,11 @@ def place_rebound_labels(tile,fixed):
     occupied=[box for p in tile.parts for box in (p['hull'],geo.cap_box(p))]
     occupied.extend(geo.text_box(t['text'],t['x'],t['y'],5,10) for t in tile.notes)
     occupied.extend(geo.rect(s[:2],s[2:]) for w in tile.wires for s in w['path'])
-    occupied.extend(geo.mark_box(w) for i,w in enumerate(tile.wires) if i<fixed or w['flag'])
+    for i,w in enumerate(tile.wires):
+        if i<fixed or w['flag'] or w.get('gpio'):
+            occupied.extend(geo.mark_box(row) for row in gpio_labels.split(w))
     for wire in tile.wires[fixed:]:
-        if not wire['text']:continue
+        if not wire['text'] or wire.get('gpio'):continue
         size=wire['text'][3]
         offset=min(15,geo.tw(wire['n'],size)//3)
         choices=[wire['text']]
@@ -181,7 +186,7 @@ def manual(data,module,f):
     wires=f.get('wires',[])
     req(isinstance(wires,list),'wires 必须是数组')
     for w in wires:
-        fields(w,('n','path','text','flag'),'wire')
+        fields(w,('n','path','text','flag','gpio'),'wire')
         n=w.get('n')
         req(isinstance(n,str) and n in nets,f'本框未知网络 {n}')
         path=w.get('path')
@@ -197,7 +202,14 @@ def manual(data,module,f):
             req(flag is None and isinstance(text,list),n+' 需要信号标签')
             vector(text,4,n,False)
             req(text[2] in (2,5,8) and 0<text[3]<=80,n+' 标签无效')
-        tile.wires.append(dict(n=n,path=deepcopy(path),text=deepcopy(text),flag=deepcopy(flag),role='manual'))
+        wire=dict(n=n,path=deepcopy(path),text=deepcopy(text),flag=deepcopy(flag),role='manual')
+        if 'gpio' in w:
+            req(isinstance(w['gpio'],str) and w['gpio'] and text,n+' GPIO 标注无效')
+            wire['gpio']=w['gpio']
+            _,outer=gpio_labels.split(wire)
+            x,_,u,_=outer['path'][0]
+            req(abs(u-x)>=geo.tw(n,gpio_labels.LABEL_HEIGHT)+10,n+' 功能标签空间不足')
+        tile.wires.append(wire)
         supplied.add(n)
     # A specified net owns every island of that net in this frame. Reuse physical
     # wiring only for clusters whose entire pin geometry moved as one unit.

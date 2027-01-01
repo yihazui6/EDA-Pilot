@@ -14,6 +14,8 @@
 |S1|未锁定时生成可审阅预览并禁止写入|Cases.test_preview|本地通过|
 |S2|选型锁、电路锁、排版、复核均通过|Cases.test_lock|本地通过|
 |S3|单脚错接能定位位号、脚号和新旧网络，原锁不变|Cases.test_rewire|本地通过|
+|GPIO 标注|普通 IO 左右引出时，端口名和功能网名分列原生短接符两侧。端口重名、缺少短接符、端点错位或覆盖默认样式时拒绝通过|[标注规则](../skills/lceda-schematic-designer-v3/references/quality.md)、`python -B -X utf8 skills/lceda-schematic-designer-v3/scripts/test_gpio_labels.py`|合成布局和模拟回读通过。原生保存重开、逐脚网表与严格 DRC 待测|
+|GPIO 模板与归档|自主模板往返及改接保留短接符。原生端口名不符、同网分裂或缺失短接符时拦截。归档保留功能网名与实际导出名|同上，test_template_roundtrip_and_rebind、test_pin_name_and_split_net、test_archive_exported_port|合成模板、模拟快照和临时目录验证通过，未操作实机或个人库|
 |标注|密集侧脚使用对应网络标识，信号使用标签。误用和孤立标识阻断验收|Cases.test_markers|离线通过。立创 EDA 4.1.105 测试副本保存重开后，93 个网络标识、86 个信号标签、电源普通标签 0，逐脚网络差异与严格 DRC 均为 0|
 |S4|至少三种不同规模公开电路，从干净克隆可复算且有独立预期|README、可公开输入和测试|当前仅一份电路的三种场景|
 |S5|V3 实机保存重开，逐脚网名、NC、锁定物料和装配属性差异为零，严格 DRC 零条；全页与局部复核无文字遮挡、穿框或错分组|原生图、对比报告、版本和日志|待实测，[历史结果](history.md)仅供对照|

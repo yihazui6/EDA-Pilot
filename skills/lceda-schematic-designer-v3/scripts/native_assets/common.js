@@ -5,7 +5,7 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const requireV2=(test,note)=>{if(!test)throw Error(note)};
 const coordsEqual=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<.001;
 const st=(item,keys)=>Object.fromEntries(keys.split(' ').map(k=>[k,item['getState_'+k]?.()]));
-const attrs=async id=>(await at.getAll(id)).map(v=>st(v,'PrimitiveId Key Value X Y KeyVisible ValueVisible Rotation AlignMode FontSize Color'));
+const attrs=async id=>(await at.getAll(id)).map(v=>st(v,'PrimitiveId Key Value X Y KeyVisible ValueVisible Rotation AlignMode FontSize Color Bold FontFamily'));
 const pins=async id=>(await pc.getAllPinsByPrimitiveId(id)).map(v=>st(v,'PrimitiveId PinNumber PinName X Y Rotation NoConnected'));
 const pid=cfg.pid, sch=cfg.sch, page=cfg.page;
 // Change detector for the generated page body. The host updates DOCHEAD times.
@@ -46,6 +46,10 @@ function assertPins(actual,r,checkNC){
     const seen=new Set();
     for(const p of actual){
         const expected=r.pins[p.PinNumber];
+        if(checkNC && Object.prototype.hasOwnProperty.call(r.gpioPins || {},p.PinNumber)){
+            const port=r.gpioPins[p.PinNumber];
+            requireV2(p.PinName===port,r.r+'.'+p.PinNumber+' 原生端口名不符 '+p.PinName+' / '+port);
+        }
         requireV2(!seen.has(p.PinNumber)&&expected&&coordsEqual(p.X,expected[0])&&coordsEqual(p.Y,expected[1])&&
                   (!checkNC||!!p.NoConnected===(expected[2]===null)),
                   r.r+'.'+p.PinNumber+' 引脚端点或 NC 不符 '+JSON.stringify([expected,p.X,p.Y,p.NoConnected]));

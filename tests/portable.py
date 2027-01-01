@@ -66,6 +66,7 @@ class Portable(unittest.TestCase):
         self.cli("board.py", "demo", "demo")
         self.cli("test_assembly.py")
         self.cli("test_bus_plan.py")
+        self.cli("test_gpio_labels.py")
         self.cli("assemble.py", "missing", "out", "--archive-candidates", ok=False)
         self.assertFalse((self.root/"out").exists())
         self.cli("circuits.py", "search", ok=False)

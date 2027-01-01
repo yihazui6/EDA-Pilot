@@ -7,6 +7,7 @@ or shuts down the host. A failure leaves evidence and a quarantined draft.
 from __future__ import annotations
 
 import hashlib
+import gpio_labels
 import json
 from pathlib import Path
 import re
@@ -59,6 +60,7 @@ def _preflight(plan, title):
             point(x,y,key+'.'+str(num))
             _require((x,y) not in terminals, f'{key}.{num} 和其他脚重叠')
             terminals[x,y]=n
+    bindings=gpio_labels.bindings(plan)
     touched = set()
     for i,w in enumerate(wires):
         flag, label = w.get('flag'), w.get('text')
@@ -86,6 +88,7 @@ def _preflight(plan, title):
         _require(0<=f['x']<f['x']+f['w']<=W and 0<=f['y']-f['h']<f['y']<=H,
                  f"模块框越界 {f['title']}")
     _dump(plan)
+    return bindings
 
 
 def _cli(exe, args, timeout):
@@ -136,7 +139,7 @@ def run(plan:dict, session:str, out:Path, project_name:str, *,folder=None,manife
     snapshot['drc'], the pin-by-pin netlist and geometry; success here only means
     the guarded operations and re-read ran. Reusing an output folder is forbidden.
     """
-    _preflight(plan, project_name)
+    bindings=_preflight(plan, project_name)
     _require(isinstance(session,str) and re.fullmatch('[A-Za-z0-9_-]{8,100}',session),
              '会话标识不合法')
     exe=shutil.which('lceda-pro')
@@ -150,7 +153,7 @@ def run(plan:dict, session:str, out:Path, project_name:str, *,folder=None,manife
     with (out/'preflight.json').open('x',encoding='utf8') as record:
         json.dump(preflight,record)
     parts=plan['parts']
-    wires=plan['wires']
+    wires=gpio_labels.expand(plan['wires'])
     ctx=dict(title=project_name,versioned=versioned, layout=plan['name'], size=plan['sheet'], w=plan['width'],
              h=plan['height'], parts=len(parts), wires=len(wires),
              power=sorted(set(plan.get('power',[]))|{w['n'] for w in wires if w.get('flag')}),
@@ -170,7 +173,10 @@ def run(plan:dict, session:str, out:Path, project_name:str, *,folder=None,manife
         # Natural order also makes auto-numbering agree for consecutive designs.
         def ref_order(p):
             return tuple((0,int(a)) if a.isdigit() else (1,a) for a in re.split(r'(\d+)',p['r']))
-        rows=sorted(parts,key=ref_order)
+        ports={}
+        for (ref,num),(port,_) in bindings.items():
+            ports.setdefault(ref,{})[num]=port
+        rows=sorted((dict(p,gpioPins=ports.get(p['r'],{})) for p in parts),key=ref_order)
         ids={}
         for i in range(0,len(rows),48):
             value=invoke('05_parts_%04d'%i,dict(offset=i,rows=rows[i:i+48]),'05_parts')

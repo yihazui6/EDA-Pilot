@@ -1,6 +1,7 @@
 """Offline schematic review. Coordinates in the plan are native, with +y upwards."""
 from collections import defaultdict
 from html import escape
+import gpio_labels
 from math import atan2, degrees, hypot
 from pathlib import Path
 import json
@@ -93,7 +94,7 @@ class Page:
     def wire(self, w):
         net = w['n']
         idx = len(self.data['wires'])
-        self.data['wires'].append(net)
+        self.data['wires'].append(w.get('functionalNet',net))
         self.put(f'<g data-wire="{idx}"><title>{esc(net)}</title>')
         ends = set()
         for x,y,u,v in w['path']:
@@ -122,7 +123,13 @@ class Page:
                 self.text(x,y-17,net,10,'#1859b4','middle',True)
         if w.get('text'):
             x,y,a,s = w['text']
-            self.text(x,self.h-y,net,s,PWR if net in self.power else BLUE,ALIGN[a],True)
+            self.text(x,self.h-y,net,gpio_labels.LABEL_HEIGHT,'#0000ff',ALIGN[a])
+        if w.get('short'):
+            x,y=w['short']
+            y=self.h-y
+            self.line(x-10,y,x-5,y)
+            self.line(x+5,y,x+10,y)
+            self.put(f'<path d="M{x-5} {y}l5 -3 5 3 -5 3Z" stroke="{PIN}" fill="none"/>')
         self.put('</g>')
 
     def passive(self, typ, pins):
@@ -289,7 +296,7 @@ class Page:
         self.put(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" '
                  f'width="{self.w}" height="{self.h}" font-family="Arial, Microsoft YaHei, sans-serif" stroke-linejoin="round">')
         self.borders()
-        for w in self.p['wires']:
+        for w in gpio_labels.expand(self.p['wires']):
             self.wire(w)
         for p in self.p['parts']:
             self.part(p)

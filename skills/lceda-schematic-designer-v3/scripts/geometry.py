@@ -1,5 +1,6 @@
 """Geometry in EDA raw units, absolute y-up. Every wire is one named physical tree."""
 import math,re,unicodedata
+import gpio_labels as io_labels
 from functools import lru_cache
 from collections import defaultdict,Counter
 from itertools import pairwise
@@ -135,11 +136,26 @@ class Tile:
         if n in self.ctx.power and not w['flag']:
             self.pending.append((w,pt[:2],side))
         return w
+    def gpio_arm(self,p,j):
+        gpio=io_labels.gpio_name(p,j,self.ctx.power)
+        if not gpio:return False
+        x,y,n=p['pins'][j]
+        sign=D[p['pinInfo'][j][1]][0]
+        inner=io_labels.inner_length(gpio)
+        size=io_labels.LABEL_HEIGHT
+        outer=max(30,up(tw(n,size)+10))
+        tip=x+sign*(inner+20+outer)
+        self.wires.append(dict(n=n,gpio=gpio,path=[[x,y,tip,y]],flag=None,
+                               text=[tip-sign*outer/2,y+5,5,size]))
+        return True
     def arms(self,p,ignore=()):
         # Bundle adjacent supply pins on one side and give the label a single anchor.
         group=defaultdict(list)
         for j,(x,y,n) in p['pins'].items():
-            if n and n not in ignore:group[(p['pinInfo'][j][1],n,x if p['pinInfo'][j][1] in ('left','right') else y)].append((x,y))
+            if not n or n in ignore:continue
+            side=p['pinInfo'][j][1]
+            if self.gpio_arm(p,j):continue
+            group[(side,n,x if side in ('left','right') else y)].append((x,y))
         for (side,n,_),points in group.items():
             dx,dy=D[side];chains=[]
             for q in sorted(points):
@@ -375,6 +391,7 @@ class Groups:
             for j,(x,y,n) in p['pins'].items():
                 side=p['pinInfo'][j][1]
                 if n is None or n in joined or n in self.power or n in self.external or self.inuse[n]!=2:continue
+                if io_labels.gpio_name(p,j,self.power):continue
                 if side not in ('left','right') or sum(q[2]==n for q in p['pins'].values())!=1:continue
                 k=self.find('L R C FB',n,skip=used)
                 if not k or any(abs(v-y)<45 for v in occupied[side]):continue
